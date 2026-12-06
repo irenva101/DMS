@@ -10,7 +10,8 @@ namespace DMS.API.Controllers
     public class DocumentsController(IDocumentService _documentService) : BaseController
     {
         /// <summary>
-        /// Downloads any document (form, contract, bill or step file).
+        /// Downloads any document (form, contract, bill or step file). Deleted documents, and documents of a deleted
+        /// process, contract, bill or form, are not found.
         /// </summary>
         [HttpGet("{id}/download")]
         [ProducesResponseType(typeof(FileResult), StatusCodes.Status200OK, "application/octet-stream")]

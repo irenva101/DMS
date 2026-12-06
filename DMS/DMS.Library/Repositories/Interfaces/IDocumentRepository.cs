@@ -8,5 +8,6 @@ namespace DMS.Library.Repositories.Interfaces
     public interface IDocumentRepository : IRepository<DocumentEntity>
     {
         Task<Result<DocumentEntity, ResponseError>> GetStepDocument(Guid id);
+        Task<Result<DocumentEntity, ResponseError>> GetDownloadable(Guid id);
     }
 }

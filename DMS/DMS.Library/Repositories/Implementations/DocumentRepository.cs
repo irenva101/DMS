@@ -41,5 +41,36 @@ namespace DMS.Library.Repositories.Implementations
                 return new ResponseError(ResponseErrorCode.Exception, "An error occurred.");
             }
         }
+
+        // A document that is not deleted and whose owner (process, contract, bill or form) is not deleted either
+        public async Task<Result<DocumentEntity, ResponseError>> GetDownloadable(Guid id)
+        {
+            try
+            {
+                var documentFromDb = await _dbContext.Set<DocumentEntity>()
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(x =>
+                        x.DmsId == id
+                        && !x.IsDeleted
+                        && (x.StepId == null || (!x.Step!.IsDeleted && !x.Step.Process.IsDeleted))
+                        && (x.ContractId == null || !x.Contract!.IsDeleted)
+                        && (x.BillId == null || !x.Bill!.IsDeleted)
+                        && (x.FormTemplateId == null || !x.FormTemplate!.IsDeleted));
+
+                if (documentFromDb == null)
+                {
+                    return new ResponseError(
+                        ResponseErrorCode.Database_NotFound,
+                        "The given document doesn't exist in the system."
+                    );
+                }
+                return documentFromDb;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "{ErrorMessage}", ex.Message);
+                return new ResponseError(ResponseErrorCode.Exception, "An error occurred.");
+            }
+        }
     }
 }

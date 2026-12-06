@@ -48,6 +48,35 @@ export interface IClient {
      */
     getAllCompaniesForOptions(): Observable<GuidDictionaryItem[]>;
     /**
+     * One page of contracts, newest first, filtered by search, status and company.
+     * @param body (optional) 
+     * @return OK
+     */
+    contractQuery(body: QueryContractDataIn | undefined): Observable<ContractDataOutPaginationDataOut>;
+    /**
+     * Number of contracts per status, over all of them.
+     * @return OK
+     */
+    getContractStatistics(): Observable<ContractStatisticsDataOut>;
+    /**
+     * Adds a contract together with its file. Returns its code (CTR-2026-0001, ...).
+     * @param companyId (optional) 
+     * @param companyName (optional) 
+     * @param title (optional) 
+     * @param signedDate (optional) 
+     * @param expiryDate (optional) 
+     * @param value (optional) 
+     * @param currency (optional) 
+     * @param file (optional) 
+     * @return OK
+     */
+    createContract(companyId: string | null | undefined, companyName: string | null | undefined, title: string | undefined, signedDate: Date | undefined, expiryDate: Date | null | undefined, value: number | null | undefined, currency: string | undefined, file: FileParameter | undefined): Observable<string>;
+    /**
+     * Soft deletes a contract. The file stays on disk.
+     * @return OK
+     */
+    deleteContract(code: string): Observable<boolean>;
+    /**
      * One page of distribution cases of the given customer type, newest first, filtered by search, status and company.
      * @param body (optional) 
      * @return OK
@@ -76,7 +105,8 @@ export interface IClient {
      */
     createDistribution(customerType: CustomerType | undefined, companyId: string | null | undefined, companyName: string | null | undefined, countryCode: string | null | undefined, stepDefinitionId: string | undefined, requirementId: string | null | undefined, file: FileParameter | undefined): Observable<string>;
     /**
-     * Downloads any document (form, contract, bill or step file).
+     * Downloads any document (form, contract, bill or step file). Deleted documents, and documents of a deleted
+    process, contract, bill or form, are not found.
      * @return OK
      */
     download(id: string): Observable<FileResponse>;
@@ -533,6 +563,312 @@ export class Client implements IClient {
     }
 
     /**
+     * One page of contracts, newest first, filtered by search, status and company.
+     * @param body (optional) 
+     * @return OK
+     */
+    contractQuery(body: QueryContractDataIn | undefined): Observable<ContractDataOutPaginationDataOut> {
+        let url_ = this.baseUrl + "/api/Contracts/contractQuery";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_ : any = {
+            body: content_,
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processContractQuery(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processContractQuery(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<ContractDataOutPaginationDataOut>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<ContractDataOutPaginationDataOut>;
+        }));
+    }
+
+    protected processContractQuery(response: HttpResponseBase): Observable<ContractDataOutPaginationDataOut> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = ContractDataOutPaginationDataOut.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = ProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Number of contracts per status, over all of them.
+     * @return OK
+     */
+    getContractStatistics(): Observable<ContractStatisticsDataOut> {
+        let url_ = this.baseUrl + "/api/Contracts/getContractStatistics";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetContractStatistics(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetContractStatistics(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<ContractStatisticsDataOut>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<ContractStatisticsDataOut>;
+        }));
+    }
+
+    protected processGetContractStatistics(response: HttpResponseBase): Observable<ContractStatisticsDataOut> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = ContractStatisticsDataOut.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Adds a contract together with its file. Returns its code (CTR-2026-0001, ...).
+     * @param companyId (optional) 
+     * @param companyName (optional) 
+     * @param title (optional) 
+     * @param signedDate (optional) 
+     * @param expiryDate (optional) 
+     * @param value (optional) 
+     * @param currency (optional) 
+     * @param file (optional) 
+     * @return OK
+     */
+    createContract(companyId: string | null | undefined, companyName: string | null | undefined, title: string | undefined, signedDate: Date | undefined, expiryDate: Date | null | undefined, value: number | null | undefined, currency: string | undefined, file: FileParameter | undefined): Observable<string> {
+        let url_ = this.baseUrl + "/api/Contracts/createContract";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = new FormData();
+        if (companyId !== null && companyId !== undefined)
+            content_.append("CompanyId", companyId.toString());
+        if (companyName !== null && companyName !== undefined)
+            content_.append("CompanyName", companyName.toString());
+        if (title === null || title === undefined)
+            throw new globalThis.Error("The parameter 'title' cannot be null.");
+        else
+            content_.append("Title", title.toString());
+        if (signedDate === null || signedDate === undefined)
+            throw new globalThis.Error("The parameter 'signedDate' cannot be null.");
+        else
+            content_.append("SignedDate", signedDate.toJSON());
+        if (expiryDate !== null && expiryDate !== undefined)
+            content_.append("ExpiryDate", expiryDate.toJSON());
+        if (value !== null && value !== undefined)
+            content_.append("Value", value.toString());
+        if (currency === null || currency === undefined)
+            throw new globalThis.Error("The parameter 'currency' cannot be null.");
+        else
+            content_.append("Currency", currency.toString());
+        if (file === null || file === undefined)
+            throw new globalThis.Error("The parameter 'file' cannot be null.");
+        else
+            content_.append("File", file.data, file.fileName ? file.fileName : "File");
+
+        let options_ : any = {
+            body: content_,
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processCreateContract(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processCreateContract(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<string>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<string>;
+        }));
+    }
+
+    protected processCreateContract(response: HttpResponseBase): Observable<string> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+                result200 = resultData200 !== undefined ? resultData200 : null as any;
+    
+            return _observableOf(result200);
+            }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = ProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Soft deletes a contract. The file stays on disk.
+     * @return OK
+     */
+    deleteContract(code: string): Observable<boolean> {
+        let url_ = this.baseUrl + "/api/Contracts/deleteContract/{code}";
+        if (code === undefined || code === null)
+            throw new globalThis.Error("The parameter 'code' must be defined.");
+        url_ = url_.replace("{code}", encodeURIComponent("" + code));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("delete", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processDeleteContract(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processDeleteContract(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<boolean>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<boolean>;
+        }));
+    }
+
+    protected processDeleteContract(response: HttpResponseBase): Observable<boolean> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+                result200 = resultData200 !== undefined ? resultData200 : null as any;
+    
+            return _observableOf(result200);
+            }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
      * One page of distribution cases of the given customer type, newest first, filtered by search, status and company.
      * @param body (optional) 
      * @return OK
@@ -843,7 +1179,8 @@ export class Client implements IClient {
     }
 
     /**
-     * Downloads any document (form, contract, bill or step file).
+     * Downloads any document (form, contract, bill or step file). Deleted documents, and documents of a deleted
+    process, contract, bill or form, are not found.
      * @return OK
      */
     download(id: string): Observable<FileResponse> {
@@ -1769,6 +2106,181 @@ export class Client implements IClient {
     }
 }
 
+export class ContractDataOut implements IContractDataOut {
+    code!: string | undefined;
+    title!: string | undefined;
+    companyName!: string | undefined;
+    signedDate!: Date;
+    expiryDate?: Date | undefined;
+    value?: number | undefined;
+    currency!: string | undefined;
+    status!: ContractStatus;
+    documentId?: string | undefined;
+    fileName?: string | undefined;
+
+    constructor(data?: IContractDataOut) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.code = _data["code"];
+            this.title = _data["title"];
+            this.companyName = _data["companyName"];
+            this.signedDate = _data["signedDate"] ? new Date(_data["signedDate"].toString()) : undefined as any;
+            this.expiryDate = _data["expiryDate"] ? new Date(_data["expiryDate"].toString()) : undefined as any;
+            this.value = _data["value"];
+            this.currency = _data["currency"];
+            this.status = _data["status"];
+            this.documentId = _data["documentId"];
+            this.fileName = _data["fileName"];
+        }
+    }
+
+    static fromJS(data: any): ContractDataOut {
+        data = typeof data === 'object' ? data : {};
+        let result = new ContractDataOut();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["code"] = this.code;
+        data["title"] = this.title;
+        data["companyName"] = this.companyName;
+        data["signedDate"] = this.signedDate ? formatDate(this.signedDate) : undefined as any;
+        data["expiryDate"] = this.expiryDate ? formatDate(this.expiryDate) : undefined as any;
+        data["value"] = this.value;
+        data["currency"] = this.currency;
+        data["status"] = this.status;
+        data["documentId"] = this.documentId;
+        data["fileName"] = this.fileName;
+        return data;
+    }
+}
+
+export interface IContractDataOut {
+    code: string | undefined;
+    title: string | undefined;
+    companyName: string | undefined;
+    signedDate: Date;
+    expiryDate?: Date | undefined;
+    value?: number | undefined;
+    currency: string | undefined;
+    status: ContractStatus;
+    documentId?: string | undefined;
+    fileName?: string | undefined;
+}
+
+export class ContractDataOutPaginationDataOut implements IContractDataOutPaginationDataOut {
+    count!: number;
+    data!: ContractDataOut[] | undefined;
+
+    constructor(data?: IContractDataOutPaginationDataOut) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.count = _data["count"];
+            if (Array.isArray(_data["data"])) {
+                this.data = [] as any;
+                for (let item of _data["data"])
+                    this.data!.push(ContractDataOut.fromJS(item));
+            }
+        }
+    }
+
+    static fromJS(data: any): ContractDataOutPaginationDataOut {
+        data = typeof data === 'object' ? data : {};
+        let result = new ContractDataOutPaginationDataOut();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["count"] = this.count;
+        if (Array.isArray(this.data)) {
+            data["data"] = [];
+            for (let item of this.data)
+                data["data"].push(item ? item.toJSON() : undefined as any);
+        }
+        return data;
+    }
+}
+
+export interface IContractDataOutPaginationDataOut {
+    count: number;
+    data: ContractDataOut[] | undefined;
+}
+
+export class ContractStatisticsDataOut implements IContractStatisticsDataOut {
+    active!: number;
+    expiring!: number;
+    expired!: number;
+    openEnded!: number;
+
+    constructor(data?: IContractStatisticsDataOut) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.active = _data["active"];
+            this.expiring = _data["expiring"];
+            this.expired = _data["expired"];
+            this.openEnded = _data["openEnded"];
+        }
+    }
+
+    static fromJS(data: any): ContractStatisticsDataOut {
+        data = typeof data === 'object' ? data : {};
+        let result = new ContractStatisticsDataOut();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["active"] = this.active;
+        data["expiring"] = this.expiring;
+        data["expired"] = this.expired;
+        data["openEnded"] = this.openEnded;
+        return data;
+    }
+}
+
+export interface IContractStatisticsDataOut {
+    active: number;
+    expiring: number;
+    expired: number;
+    openEnded: number;
+}
+
+export enum ContractStatus {
+    Active = "Active",
+    Expiring = "Expiring",
+    Expired = "Expired",
+    OpenEnded = "OpenEnded",
+}
+
 export enum CustomerType {
     Domestic = "Domestic",
     Foreign = "Foreign",
@@ -2245,6 +2757,57 @@ export interface IProcessStepDataOut {
     status: StepStatus;
 }
 
+export class QueryContractDataIn implements IQueryContractDataIn {
+    pageInfo!: PageInfo;
+    search?: string | undefined;
+    status?: ContractStatus;
+    companyId?: string | undefined;
+
+    constructor(data?: IQueryContractDataIn) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+        if (!data) {
+            this.pageInfo = new PageInfo();
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.pageInfo = _data["pageInfo"] ? PageInfo.fromJS(_data["pageInfo"]) : new PageInfo();
+            this.search = _data["search"];
+            this.status = _data["status"];
+            this.companyId = _data["companyId"];
+        }
+    }
+
+    static fromJS(data: any): QueryContractDataIn {
+        data = typeof data === 'object' ? data : {};
+        let result = new QueryContractDataIn();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["pageInfo"] = this.pageInfo ? this.pageInfo.toJSON() : undefined as any;
+        data["search"] = this.search;
+        data["status"] = this.status;
+        data["companyId"] = this.companyId;
+        return data;
+    }
+}
+
+export interface IQueryContractDataIn {
+    pageInfo: PageInfo;
+    search?: string | undefined;
+    status?: ContractStatus;
+    companyId?: string | undefined;
+}
+
 export class QueryDistributionDataIn implements IQueryDistributionDataIn {
     pageInfo!: PageInfo;
     search?: string | undefined;
@@ -2584,6 +3147,12 @@ export enum StepStatus {
     Missing = "Missing",
     Submitted = "Submitted",
     Verified = "Verified",
+}
+
+function formatDate(d: Date) {
+    return d.getFullYear() + '-' + 
+        (d.getMonth() < 9 ? ('0' + (d.getMonth()+1)) : (d.getMonth()+1)) + '-' +
+        (d.getDate() < 10 ? ('0' + d.getDate()) : d.getDate());
 }
 
 export interface FileParameter {

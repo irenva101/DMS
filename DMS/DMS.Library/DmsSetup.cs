@@ -70,6 +70,7 @@ namespace DMS.Library
             collection.AddScoped<IDocumentService, DocumentService>();
             collection.AddScoped<IProcessService, ProcessService>();
             collection.AddScoped<ICompanyService, CompanyService>();
+            collection.AddScoped<IContractService, ContractService>();
             //collection.AddScoped<IFileService, FileService>();
             //if (appConfig.Sftp.SftpOnPremise)
             //{

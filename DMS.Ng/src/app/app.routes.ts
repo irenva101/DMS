@@ -36,11 +36,7 @@ export const routes: Routes = [
   { path: 'export', loadComponent: loadPlaceholder, data: { name: 'Izvoz' } },
   {
     path: 'contracts',
-    loadComponent: () => import('./contracts/company-list/company-list').then((m) => m.CompanyList)
-  },
-  {
-    path: 'contracts/:companyId',
-    loadComponent: () => import('./contracts/company-contracts/company-contracts').then((m) => m.CompanyContracts)
+    loadComponent: () => import('./contracts/contract-list/contract-list').then((m) => m.ContractList)
   },
   {
     path: 'bank',

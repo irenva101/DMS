@@ -122,7 +122,7 @@ namespace DMS.Library.Services.Implementations
                         return new ResponseError(ResponseErrorCode.BadRequest, "The requested document doesn't belong to this step.");
                 }
 
-                var company = await GetOrCreateCompany(dataIn);
+                var company = await _unitOfWork.GetCompanyRepository().GetOrNew(dataIn.CompanyId, dataIn.CompanyName, dataIn.CountryCode);
                 if (company.IsFailure)
                     return company.Error;
 
@@ -417,22 +417,6 @@ namespace DMS.Library.Services.Implementations
                 return saved.Error;
 
             return true;
-        }
-
-        private async Task<Result<CompanyEntity, ResponseError>> GetOrCreateCompany(CreateProcessDataIn dataIn)
-        {
-            if (dataIn.CompanyId != null)
-                return await _unitOfWork.GetCompanyRepository().GetByDmsIdAsync(dataIn.CompanyId);
-
-            var name = dataIn.CompanyName!.Trim();
-            var existing = await _unitOfWork.GetCompanyRepository().GetByName(name);
-            if (existing.IsSuccess)
-                return existing.Value;
-            if (existing.Error.ErrorCode != ResponseErrorCode.Database_NotFound)
-                return existing.Error;
-
-            // Saved together with the process
-            return new CompanyEntity { Name = name, CountryCode = dataIn.CountryCode?.ToUpperInvariant() ?? "RS" };
         }
 
         // Adding or removing a file means the step has to be checked again

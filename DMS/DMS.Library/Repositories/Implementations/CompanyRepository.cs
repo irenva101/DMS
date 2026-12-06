@@ -54,5 +54,21 @@ namespace DMS.Library.Repositories.Implementations
                 return new ResponseError(ResponseErrorCode.Exception, "An error occurred.");
             }
         }
+
+        // By id; else by name; else a new company that is saved together with whatever refers to it
+        public async Task<Result<CompanyEntity, ResponseError>> GetOrNew(Guid? companyId, string? companyName, string? countryCode)
+        {
+            if (companyId != null)
+                return await GetByDmsIdAsync(companyId);
+
+            var name = companyName!.Trim();
+            var existing = await GetByName(name);
+            if (existing.IsSuccess)
+                return existing.Value;
+            if (existing.Error.ErrorCode != ResponseErrorCode.Database_NotFound)
+                return existing.Error;
+
+            return new CompanyEntity { Name = name, CountryCode = countryCode?.ToUpperInvariant() ?? "RS" };
+        }
     }
 }

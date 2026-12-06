@@ -9,5 +9,6 @@ namespace DMS.Library.Repositories.Interfaces
     {
         Task<Result<List<CompanyEntity>, ResponseError>> GetAllForOptions();
         Task<Result<CompanyEntity, ResponseError>> GetByName(string name);
+        Task<Result<CompanyEntity, ResponseError>> GetOrNew(Guid? companyId, string? companyName, string? countryCode);
     }
 }

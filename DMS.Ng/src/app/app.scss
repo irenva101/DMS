@@ -147,7 +147,7 @@ main {
 }
 
 // Pages connected to the API use the full width of the content area
-.content-inner:has(app-form-list, app-business-transaction-list, app-business-transaction-detail, app-distribution-case-list) {
+.content-inner:has(app-form-list, app-business-transaction-list, app-business-transaction-detail, app-distribution-case-list, app-contract-list) {
   max-width: none;
 }
 

@@ -1,0 +1,274 @@
+<header class="page-head">
+  <div>
+    <h1 class="page-title">Ugovori</h1>
+    <p class="page-sub">Ugovori sa firmama, sa rokom važenja i fajlom.</p>
+  </div>
+  <button class="btn-primary" type="button" (click)="openCreate()">
+    <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>
+    Novi ugovor
+  </button>
+</header>
+
+@if (statistics(); as stats) {
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-num good">{{ stats.active }}</div>
+      <div class="stat-label">aktivno</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num warn">{{ stats.expiring }}</div>
+      <div class="stat-label">ističe u narednih 60 dana</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num bad">{{ stats.expired }}</div>
+      <div class="stat-label">isteklo</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num">{{ stats.openEnded }}</div>
+      <div class="stat-label">na neodređeno</div>
+    </div>
+  </div>
+}
+
+<div class="toolbar">
+  <div class="search-bar">
+    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6"/><path d="M17 17l-4.5-4.5"/></svg>
+    <input
+      type="text"
+      placeholder="Pretraži po nazivu, šifri ili firmi..."
+      [value]="searchTerm()"
+      (input)="onSearch($any($event.target).value)"
+      (keydown.enter)="applyFilters()"
+    />
+  </div>
+  <select class="filter-select" aria-label="Status" (change)="onStatusFilter($any($event.target).value)">
+    <option value="" [selected]="!statusFilter()">Svi statusi</option>
+    @for (option of statusOptions; track option.value) {
+      <option [value]="option.value" [selected]="option.value === statusFilter()">{{ option.label }}</option>
+    }
+  </select>
+  <select class="filter-select" aria-label="Firma" (change)="onCompanyFilter($any($event.target).value)">
+    <option value="" [selected]="!companyFilter()">Sve firme</option>
+    @for (company of companies(); track company.value) {
+      <option [value]="company.value" [selected]="company.value === companyFilter()">{{ company.name }}</option>
+    }
+  </select>
+  <select class="filter-select page-size-select toolbar-push" aria-label="Broj redova po strani" (change)="onPageSizeChange(+$any($event.target).value)">
+    @for (size of pageSizes; track size) {
+      <option [value]="size" [selected]="size === pageSize()">{{ size }} po strani</option>
+    }
+  </select>
+</div>
+
+@if (loadFailed()) {
+  <p class="error-text">Ugovori nisu učitani. Proveri da li API radi pa osveži stranicu.</p>
+}
+@if (actionError()) {
+  <p class="error-text">{{ actionError() }}</p>
+}
+
+<div class="table-card">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Ugovor</th>
+          <th>Firma</th>
+          <th>Potpisan</th>
+          <th>Ističe</th>
+          <th>Vrednost</th>
+          <th class="col-status">Status</th>
+          <th class="col-actions" aria-label="Akcije"></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (contract of contracts(); track contract.code) {
+          <tr>
+            <td class="cell-title">
+              <div class="contract-title">{{ contract.title }}</div>
+              <div class="contract-code">{{ contract.code }}</div>
+            </td>
+            <td>{{ contract.companyName }}</td>
+            <td class="cell-nowrap">{{ formatDate(contract.signedDate) }}</td>
+            <td class="cell-nowrap" [class.cell-muted]="!contract.expiryDate">{{ formatDate(contract.expiryDate) }}</td>
+            <td class="cell-nowrap" [class.cell-muted]="contract.value == null">{{ formatValue(contract) }}</td>
+            <td class="col-status">
+              @let pill = status(contract);
+              <span class="status-pill" [class]="pill.statusClass">{{ pill.label }}</span>
+            </td>
+            <td class="col-actions">
+              <div class="row-actions">
+                @if (contract.documentId) {
+                  <button class="download-btn" type="button" [title]="'Preuzmi ' + contract.fileName" (click)="download(contract)">
+                    <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9M6.5 9l3.5 3.5L13.5 9"/><path d="M4 14v1.5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>
+                    Preuzmi
+                  </button>
+                }
+                <button class="delete-btn" type="button" title="Obriši ugovor" aria-label="Obriši ugovor" (click)="askDelete(contract)">
+                  <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>
+                </button>
+              </div>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="7" class="empty-cell">
+              @if (appliedSearch() || statusFilter() || companyFilter()) {
+                Nema ugovora koji odgovaraju izabranim filterima.
+              } @else if (!loadFailed()) {
+                Još nema ugovora. Dodaj prvi preko dugmeta „Novi ugovor“.
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="table-footer">
+    <span class="table-total">Ukupno: {{ totalCount() }}</span>
+    <div class="table-pager">
+      <button type="button" (click)="onPageChange(page() - 1)" [disabled]="page() === 1" aria-label="Prethodna strana">
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4.5 6 10.5l6.5 6"/></svg>
+      </button>
+      <span class="table-pager-status">Strana {{ page() }} od {{ totalPages() }}</span>
+      <button type="button" (click)="onPageChange(page() + 1)" [disabled]="page() === totalPages()" aria-label="Sledeća strana">
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4.5l6.5 6-6.5 6"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+@if (createOpen()) {
+  <div class="modal-backdrop" (click)="closeCreate()">
+    <div class="modal wide" role="dialog" aria-modal="true" aria-labelledby="create-title" (click)="$event.stopPropagation()">
+      <h2 id="create-title" class="modal-title">Novi ugovor</h2>
+      <p class="modal-text">Ugovor se čuva zajedno sa fajlom i dobija šifru automatski.</p>
+
+      <label class="field">
+        <span>Firma</span>
+        <div class="combo">
+          <input
+            type="text"
+            placeholder="Izaberi ili upiši novu"
+            autocomplete="off"
+            [value]="companyName()"
+            (input)="companyName.set($any($event.target).value); companyMenuOpen.set(true)"
+            (focus)="companyMenuOpen.set(true)"
+            (blur)="companyMenuOpen.set(false)"
+          />
+          <svg class="combo-chevron" [class.open]="companyMenuOpen()" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 5 5 5-5"/></svg>
+          @if (companyMenuOpen()) {
+            <div class="combo-menu" role="listbox">
+              @for (company of filteredCompanies(); track company.value) {
+                <button
+                  type="button"
+                  class="combo-option"
+                  role="option"
+                  [class.selected]="company.name === companyName()"
+                  (mousedown)="$event.preventDefault()"
+                  (click)="pickCompany(company.name!)"
+                >
+                  {{ company.name }}
+                </button>
+              }
+              @if (newCompanyCandidate(); as candidate) {
+                <button type="button" class="combo-option combo-add" (mousedown)="$event.preventDefault()" (click)="pickCompany(candidate)">
+                  <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>
+                  Nova firma „{{ candidate }}“
+                </button>
+              } @else if (filteredCompanies().length === 0) {
+                <div class="combo-empty">Još nema firmi. Upiši naziv nove.</div>
+              }
+            </div>
+          }
+        </div>
+      </label>
+
+      <label class="field">
+        <span>Naziv ugovora</span>
+        <input class="plain" type="text" maxlength="200" placeholder="npr. Ugovor o prodaji čelika" [value]="title()" (input)="title.set($any($event.target).value)" />
+      </label>
+
+      <div class="field-row">
+        <label class="field">
+          <span>Datum potpisivanja</span>
+          <input class="plain" type="date" [value]="signedDate()" (input)="signedDate.set($any($event.target).value)" />
+        </label>
+        <label class="field">
+          <span>Datum isteka <span class="field-hint">(prazno = neodređeno)</span></span>
+          <input class="plain" type="date" [min]="signedDate()" [value]="expiryDate()" (input)="expiryDate.set($any($event.target).value)" />
+        </label>
+      </div>
+
+      <div class="field-row">
+        <label class="field">
+          <span>Vrednost <span class="field-hint">(opciono)</span></span>
+          <input class="plain" type="text" inputmode="decimal" placeholder="npr. 82000" [value]="value()" (input)="value.set($any($event.target).value)" />
+        </label>
+        <label class="field">
+          <span>Valuta</span>
+          <select (change)="currency.set($any($event.target).value)">
+            @for (option of currencies; track option) {
+              <option [value]="option" [selected]="option === currency()">{{ option }}</option>
+            }
+          </select>
+        </label>
+      </div>
+
+      <div class="field">
+        <span>Fajl ugovora</span>
+        <div class="file-pick">
+          <button class="btn-secondary" type="button" (click)="fileInput.click()">{{ file() ? 'Promeni fajl' : 'Izaberi fajl' }}</button>
+          @if (file(); as selected) {
+            <span class="file-pick-name">{{ selected.name }}</span>
+          }
+          <input #fileInput type="file" hidden (change)="onFileSelect($event)" />
+        </div>
+      </div>
+
+      @if (createError()) {
+        <p class="error-text">{{ createError() }}</p>
+      }
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" [disabled]="creating()" (click)="closeCreate()">Otkaži</button>
+        <button class="btn-primary" type="button" [disabled]="creating()" (click)="create()">
+          @if (creating()) {
+            <span class="spinner" aria-hidden="true"></span>
+            Čuvanje...
+          } @else {
+            Sačuvaj ugovor
+          }
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (contractToDelete(); as contract) {
+  <div class="modal-backdrop" (click)="cancelDelete()">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" (click)="$event.stopPropagation()">
+      <div class="modal-icon">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>
+      </div>
+      <h2 id="delete-title" class="modal-title">Obrisati ugovor?</h2>
+      <p class="modal-text">
+        Ugovor <strong>„{{ contract.title }}“</strong> ({{ contract.code }}) sa firmom <strong>{{ contract.companyName }}</strong>
+        biće uklonjen iz liste i njegov fajl se više neće moći preuzeti.
+      </p>
+      @if (deleteError()) {
+        <p class="error-text">Ugovor nije obrisan. Pokušaj ponovo.</p>
+      }
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" [disabled]="deleting()" (click)="cancelDelete()">Otkaži</button>
+        <button class="btn-danger" type="button" [disabled]="deleting()" (click)="confirmDelete()">
+          @if (deleting()) {
+            <span class="spinner" aria-hidden="true"></span>
+            Brisanje...
+          } @else {
+            Obriši
+          }
+        </button>
+      </div>
+    </div>
+  </div>
+}

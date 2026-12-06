@@ -10,7 +10,7 @@ namespace DMS.Library.Services.Implementations
     {
         public async Task<Result<DocumentFileDataOut, ResponseError>> Open(Guid documentId)
         {
-            var document = await _unitOfWork.GetDocumentRepository().GetByDmsIdAsync(documentId);
+            var document = await _unitOfWork.GetDocumentRepository().GetDownloadable(documentId);
             if (document.IsFailure)
                 return document.Error;
 

@@ -146,8 +146,8 @@ main {
   margin: 0 auto;
 }
 
-// The forms table uses the full width of the content area
-.content-inner:has(app-form-list) {
+// Pages connected to the API use the full width of the content area
+.content-inner:has(app-form-list, app-business-transaction-list, app-business-transaction-detail) {
   max-width: none;
 }
 

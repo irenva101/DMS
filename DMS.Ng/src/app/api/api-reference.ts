@@ -16,6 +16,61 @@ export const API_BASE_URL = new InjectionToken<string>('API_BASE_URL');
 
 export interface IClient {
     /**
+     * One page of business transactions, newest first, filtered by search and status.
+     * @param body (optional) 
+     * @return OK
+     */
+    businessTransactionQuery(body: QueryBusinessTransactionDataIn | undefined): Observable<BusinessTransactionDataOutPaginationDataOut>;
+    /**
+     * Number of business transactions per status, over all of them.
+     * @return OK
+     */
+    getStatistics(): Observable<BusinessTransactionStatisticsDataOut>;
+    /**
+     * A business transaction with its steps, requested documents and files.
+     * @return OK
+     */
+    getBusinessTransaction(code: string): Observable<BusinessTransactionDetailsDataOut>;
+    /**
+     * Creates a business transaction with all steps of the template. Returns its code (TRX-2026-0001, ...).
+     * @param body (optional) 
+     * @return OK
+     */
+    createBusinessTransaction(body: CreateBusinessTransactionDataIn | undefined): Observable<string>;
+    /**
+     * Attaches a file to a step, optionally to one of its requested documents. Resets the step's verification.
+     * @param stepId (optional) 
+     * @param requirementId (optional) 
+     * @param file (optional) 
+     * @return OK
+     */
+    uploadStepDocument(stepId: string | undefined, requirementId: string | undefined, file: FileParameter | undefined): Observable<boolean>;
+    /**
+     * Removes a file from a step. The file stays on disk. Resets the step's verification.
+     * @return OK
+     */
+    deleteStepDocument(id: string): Observable<boolean>;
+    /**
+     * Marks a step as verified. Allowed only when all its required documents are submitted.
+     * @return OK
+     */
+    verifyStep(id: string): Observable<boolean>;
+    /**
+     * Final confirmation once all steps are verified. Locks the business transaction.
+     * @return OK
+     */
+    completeBusinessTransaction(code: string): Observable<boolean>;
+    /**
+     * Unlocks a completed business transaction.
+     * @return OK
+     */
+    reopenBusinessTransaction(code: string): Observable<boolean>;
+    /**
+     * All companies for dropdown elements, sorted by name. The value is the company's id.
+     * @return OK
+     */
+    getAllCompaniesForOptions(): Observable<GuidDictionaryItem[]>;
+    /**
      * Downloads any document (form, contract, bill or step file).
      * @return OK
      */
@@ -66,6 +121,753 @@ export class Client implements IClient {
     constructor(@Inject(HttpClient) http: HttpClient, @Optional() @Inject(API_BASE_URL) baseUrl?: string) {
         this.http = http;
         this.baseUrl = baseUrl ?? "";
+    }
+
+    /**
+     * One page of business transactions, newest first, filtered by search and status.
+     * @param body (optional) 
+     * @return OK
+     */
+    businessTransactionQuery(body: QueryBusinessTransactionDataIn | undefined): Observable<BusinessTransactionDataOutPaginationDataOut> {
+        let url_ = this.baseUrl + "/api/BusinessTransactions/businessTransactionQuery";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_ : any = {
+            body: content_,
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processBusinessTransactionQuery(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processBusinessTransactionQuery(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<BusinessTransactionDataOutPaginationDataOut>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<BusinessTransactionDataOutPaginationDataOut>;
+        }));
+    }
+
+    protected processBusinessTransactionQuery(response: HttpResponseBase): Observable<BusinessTransactionDataOutPaginationDataOut> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = BusinessTransactionDataOutPaginationDataOut.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = ProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Number of business transactions per status, over all of them.
+     * @return OK
+     */
+    getStatistics(): Observable<BusinessTransactionStatisticsDataOut> {
+        let url_ = this.baseUrl + "/api/BusinessTransactions/getStatistics";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetStatistics(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetStatistics(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<BusinessTransactionStatisticsDataOut>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<BusinessTransactionStatisticsDataOut>;
+        }));
+    }
+
+    protected processGetStatistics(response: HttpResponseBase): Observable<BusinessTransactionStatisticsDataOut> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = BusinessTransactionStatisticsDataOut.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * A business transaction with its steps, requested documents and files.
+     * @return OK
+     */
+    getBusinessTransaction(code: string): Observable<BusinessTransactionDetailsDataOut> {
+        let url_ = this.baseUrl + "/api/BusinessTransactions/getBusinessTransaction/{code}";
+        if (code === undefined || code === null)
+            throw new globalThis.Error("The parameter 'code' must be defined.");
+        url_ = url_.replace("{code}", encodeURIComponent("" + code));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetBusinessTransaction(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetBusinessTransaction(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<BusinessTransactionDetailsDataOut>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<BusinessTransactionDetailsDataOut>;
+        }));
+    }
+
+    protected processGetBusinessTransaction(response: HttpResponseBase): Observable<BusinessTransactionDetailsDataOut> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = BusinessTransactionDetailsDataOut.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Creates a business transaction with all steps of the template. Returns its code (TRX-2026-0001, ...).
+     * @param body (optional) 
+     * @return OK
+     */
+    createBusinessTransaction(body: CreateBusinessTransactionDataIn | undefined): Observable<string> {
+        let url_ = this.baseUrl + "/api/BusinessTransactions/createBusinessTransaction";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_ : any = {
+            body: content_,
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processCreateBusinessTransaction(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processCreateBusinessTransaction(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<string>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<string>;
+        }));
+    }
+
+    protected processCreateBusinessTransaction(response: HttpResponseBase): Observable<string> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+                result200 = resultData200 !== undefined ? resultData200 : null as any;
+    
+            return _observableOf(result200);
+            }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = ProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Attaches a file to a step, optionally to one of its requested documents. Resets the step's verification.
+     * @param stepId (optional) 
+     * @param requirementId (optional) 
+     * @param file (optional) 
+     * @return OK
+     */
+    uploadStepDocument(stepId: string | undefined, requirementId: string | undefined, file: FileParameter | undefined): Observable<boolean> {
+        let url_ = this.baseUrl + "/api/BusinessTransactions/uploadStepDocument";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = new FormData();
+        if (stepId === null || stepId === undefined)
+            throw new globalThis.Error("The parameter 'stepId' cannot be null.");
+        else
+            content_.append("StepId", stepId.toString());
+        if (requirementId === null || requirementId === undefined)
+            throw new globalThis.Error("The parameter 'requirementId' cannot be null.");
+        else
+            content_.append("RequirementId", requirementId.toString());
+        if (file === null || file === undefined)
+            throw new globalThis.Error("The parameter 'file' cannot be null.");
+        else
+            content_.append("File", file.data, file.fileName ? file.fileName : "File");
+
+        let options_ : any = {
+            body: content_,
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processUploadStepDocument(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processUploadStepDocument(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<boolean>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<boolean>;
+        }));
+    }
+
+    protected processUploadStepDocument(response: HttpResponseBase): Observable<boolean> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+                result200 = resultData200 !== undefined ? resultData200 : null as any;
+    
+            return _observableOf(result200);
+            }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = ProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Removes a file from a step. The file stays on disk. Resets the step's verification.
+     * @return OK
+     */
+    deleteStepDocument(id: string): Observable<boolean> {
+        let url_ = this.baseUrl + "/api/BusinessTransactions/deleteStepDocument/{id}";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("delete", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processDeleteStepDocument(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processDeleteStepDocument(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<boolean>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<boolean>;
+        }));
+    }
+
+    protected processDeleteStepDocument(response: HttpResponseBase): Observable<boolean> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+                result200 = resultData200 !== undefined ? resultData200 : null as any;
+    
+            return _observableOf(result200);
+            }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = ProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Marks a step as verified. Allowed only when all its required documents are submitted.
+     * @return OK
+     */
+    verifyStep(id: string): Observable<boolean> {
+        let url_ = this.baseUrl + "/api/BusinessTransactions/verifyStep/{id}";
+        if (id === undefined || id === null)
+            throw new globalThis.Error("The parameter 'id' must be defined.");
+        url_ = url_.replace("{id}", encodeURIComponent("" + id));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processVerifyStep(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processVerifyStep(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<boolean>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<boolean>;
+        }));
+    }
+
+    protected processVerifyStep(response: HttpResponseBase): Observable<boolean> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+                result200 = resultData200 !== undefined ? resultData200 : null as any;
+    
+            return _observableOf(result200);
+            }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = ProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Final confirmation once all steps are verified. Locks the business transaction.
+     * @return OK
+     */
+    completeBusinessTransaction(code: string): Observable<boolean> {
+        let url_ = this.baseUrl + "/api/BusinessTransactions/completeBusinessTransaction/{code}";
+        if (code === undefined || code === null)
+            throw new globalThis.Error("The parameter 'code' must be defined.");
+        url_ = url_.replace("{code}", encodeURIComponent("" + code));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processCompleteBusinessTransaction(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processCompleteBusinessTransaction(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<boolean>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<boolean>;
+        }));
+    }
+
+    protected processCompleteBusinessTransaction(response: HttpResponseBase): Observable<boolean> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+                result200 = resultData200 !== undefined ? resultData200 : null as any;
+    
+            return _observableOf(result200);
+            }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = ProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Unlocks a completed business transaction.
+     * @return OK
+     */
+    reopenBusinessTransaction(code: string): Observable<boolean> {
+        let url_ = this.baseUrl + "/api/BusinessTransactions/reopenBusinessTransaction/{code}";
+        if (code === undefined || code === null)
+            throw new globalThis.Error("The parameter 'code' must be defined.");
+        url_ = url_.replace("{code}", encodeURIComponent("" + code));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processReopenBusinessTransaction(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processReopenBusinessTransaction(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<boolean>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<boolean>;
+        }));
+    }
+
+    protected processReopenBusinessTransaction(response: HttpResponseBase): Observable<boolean> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+                result200 = resultData200 !== undefined ? resultData200 : null as any;
+    
+            return _observableOf(result200);
+            }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = ProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * All companies for dropdown elements, sorted by name. The value is the company's id.
+     * @return OK
+     */
+    getAllCompaniesForOptions(): Observable<GuidDictionaryItem[]> {
+        let url_ = this.baseUrl + "/api/Companies/getAllCompaniesForOptions";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetAllCompaniesForOptions(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetAllCompaniesForOptions(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<GuidDictionaryItem[]>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<GuidDictionaryItem[]>;
+        }));
+    }
+
+    protected processGetAllCompaniesForOptions(response: HttpResponseBase): Observable<GuidDictionaryItem[]> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            if (Array.isArray(resultData200)) {
+                result200 = [] as any;
+                for (let item of resultData200)
+                    result200!.push(GuidDictionaryItem.fromJS(item));
+            }
+            else {
+                result200 = null as any;
+            }
+            return _observableOf(result200);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
     }
 
     /**
@@ -444,6 +1246,313 @@ export class Client implements IClient {
     }
 }
 
+export class BusinessTransactionDataOut implements IBusinessTransactionDataOut {
+    code!: string | undefined;
+    companyName!: string | undefined;
+    status!: BusinessTransactionStatus;
+    missingDocuments!: number;
+    steps!: BusinessTransactionStepDataOut[] | undefined;
+
+    constructor(data?: IBusinessTransactionDataOut) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.code = _data["code"];
+            this.companyName = _data["companyName"];
+            this.status = _data["status"];
+            this.missingDocuments = _data["missingDocuments"];
+            if (Array.isArray(_data["steps"])) {
+                this.steps = [] as any;
+                for (let item of _data["steps"])
+                    this.steps!.push(BusinessTransactionStepDataOut.fromJS(item));
+            }
+        }
+    }
+
+    static fromJS(data: any): BusinessTransactionDataOut {
+        data = typeof data === 'object' ? data : {};
+        let result = new BusinessTransactionDataOut();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["code"] = this.code;
+        data["companyName"] = this.companyName;
+        data["status"] = this.status;
+        data["missingDocuments"] = this.missingDocuments;
+        if (Array.isArray(this.steps)) {
+            data["steps"] = [];
+            for (let item of this.steps)
+                data["steps"].push(item ? item.toJSON() : undefined as any);
+        }
+        return data;
+    }
+}
+
+export interface IBusinessTransactionDataOut {
+    code: string | undefined;
+    companyName: string | undefined;
+    status: BusinessTransactionStatus;
+    missingDocuments: number;
+    steps: BusinessTransactionStepDataOut[] | undefined;
+}
+
+export class BusinessTransactionDataOutPaginationDataOut implements IBusinessTransactionDataOutPaginationDataOut {
+    count!: number;
+    data!: BusinessTransactionDataOut[] | undefined;
+
+    constructor(data?: IBusinessTransactionDataOutPaginationDataOut) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.count = _data["count"];
+            if (Array.isArray(_data["data"])) {
+                this.data = [] as any;
+                for (let item of _data["data"])
+                    this.data!.push(BusinessTransactionDataOut.fromJS(item));
+            }
+        }
+    }
+
+    static fromJS(data: any): BusinessTransactionDataOutPaginationDataOut {
+        data = typeof data === 'object' ? data : {};
+        let result = new BusinessTransactionDataOutPaginationDataOut();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["count"] = this.count;
+        if (Array.isArray(this.data)) {
+            data["data"] = [];
+            for (let item of this.data)
+                data["data"].push(item ? item.toJSON() : undefined as any);
+        }
+        return data;
+    }
+}
+
+export interface IBusinessTransactionDataOutPaginationDataOut {
+    count: number;
+    data: BusinessTransactionDataOut[] | undefined;
+}
+
+export class BusinessTransactionDetailsDataOut implements IBusinessTransactionDetailsDataOut {
+    code!: string | undefined;
+    companyName!: string | undefined;
+    status!: BusinessTransactionStatus;
+    missingDocuments!: number;
+    isCompleted!: boolean;
+    steps!: StepDetailsDataOut[] | undefined;
+
+    constructor(data?: IBusinessTransactionDetailsDataOut) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.code = _data["code"];
+            this.companyName = _data["companyName"];
+            this.status = _data["status"];
+            this.missingDocuments = _data["missingDocuments"];
+            this.isCompleted = _data["isCompleted"];
+            if (Array.isArray(_data["steps"])) {
+                this.steps = [] as any;
+                for (let item of _data["steps"])
+                    this.steps!.push(StepDetailsDataOut.fromJS(item));
+            }
+        }
+    }
+
+    static fromJS(data: any): BusinessTransactionDetailsDataOut {
+        data = typeof data === 'object' ? data : {};
+        let result = new BusinessTransactionDetailsDataOut();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["code"] = this.code;
+        data["companyName"] = this.companyName;
+        data["status"] = this.status;
+        data["missingDocuments"] = this.missingDocuments;
+        data["isCompleted"] = this.isCompleted;
+        if (Array.isArray(this.steps)) {
+            data["steps"] = [];
+            for (let item of this.steps)
+                data["steps"].push(item ? item.toJSON() : undefined as any);
+        }
+        return data;
+    }
+}
+
+export interface IBusinessTransactionDetailsDataOut {
+    code: string | undefined;
+    companyName: string | undefined;
+    status: BusinessTransactionStatus;
+    missingDocuments: number;
+    isCompleted: boolean;
+    steps: StepDetailsDataOut[] | undefined;
+}
+
+export class BusinessTransactionStatisticsDataOut implements IBusinessTransactionStatisticsDataOut {
+    missingDocuments!: number;
+    pendingVerification!: number;
+    awaitingCompletion!: number;
+    completed!: number;
+
+    constructor(data?: IBusinessTransactionStatisticsDataOut) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.missingDocuments = _data["missingDocuments"];
+            this.pendingVerification = _data["pendingVerification"];
+            this.awaitingCompletion = _data["awaitingCompletion"];
+            this.completed = _data["completed"];
+        }
+    }
+
+    static fromJS(data: any): BusinessTransactionStatisticsDataOut {
+        data = typeof data === 'object' ? data : {};
+        let result = new BusinessTransactionStatisticsDataOut();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["missingDocuments"] = this.missingDocuments;
+        data["pendingVerification"] = this.pendingVerification;
+        data["awaitingCompletion"] = this.awaitingCompletion;
+        data["completed"] = this.completed;
+        return data;
+    }
+}
+
+export interface IBusinessTransactionStatisticsDataOut {
+    missingDocuments: number;
+    pendingVerification: number;
+    awaitingCompletion: number;
+    completed: number;
+}
+
+export enum BusinessTransactionStatus {
+    MissingDocuments = "MissingDocuments",
+    PendingVerification = "PendingVerification",
+    AwaitingCompletion = "AwaitingCompletion",
+    Completed = "Completed",
+}
+
+export class BusinessTransactionStepDataOut implements IBusinessTransactionStepDataOut {
+    name!: string | undefined;
+    status!: StepStatus;
+
+    constructor(data?: IBusinessTransactionStepDataOut) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.name = _data["name"];
+            this.status = _data["status"];
+        }
+    }
+
+    static fromJS(data: any): BusinessTransactionStepDataOut {
+        data = typeof data === 'object' ? data : {};
+        let result = new BusinessTransactionStepDataOut();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["name"] = this.name;
+        data["status"] = this.status;
+        return data;
+    }
+}
+
+export interface IBusinessTransactionStepDataOut {
+    name: string | undefined;
+    status: StepStatus;
+}
+
+export class CreateBusinessTransactionDataIn implements ICreateBusinessTransactionDataIn {
+    companyId?: string | undefined;
+    companyName?: string | undefined;
+
+    constructor(data?: ICreateBusinessTransactionDataIn) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.companyId = _data["companyId"];
+            this.companyName = _data["companyName"];
+        }
+    }
+
+    static fromJS(data: any): CreateBusinessTransactionDataIn {
+        data = typeof data === 'object' ? data : {};
+        let result = new CreateBusinessTransactionDataIn();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["companyId"] = this.companyId;
+        data["companyName"] = this.companyName;
+        return data;
+    }
+}
+
+export interface ICreateBusinessTransactionDataIn {
+    companyId?: string | undefined;
+    companyName?: string | undefined;
+}
+
 export class FormTemplateDataOut implements IFormTemplateDataOut {
     code!: string | undefined;
     name!: string | undefined;
@@ -500,6 +1609,205 @@ export interface IFormTemplateDataOut {
     lastUpdateTime?: Date | undefined;
 }
 
+export class GuidDictionaryItem implements IGuidDictionaryItem {
+    name!: string | undefined;
+    value!: string;
+
+    constructor(data?: IGuidDictionaryItem) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.name = _data["name"];
+            this.value = _data["value"];
+        }
+    }
+
+    static fromJS(data: any): GuidDictionaryItem {
+        data = typeof data === 'object' ? data : {};
+        let result = new GuidDictionaryItem();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["name"] = this.name;
+        data["value"] = this.value;
+        return data;
+    }
+}
+
+export interface IGuidDictionaryItem {
+    name: string | undefined;
+    value: string;
+}
+
+export class PageInfo implements IPageInfo {
+    pageSize!: number;
+    page!: number;
+
+    constructor(data?: IPageInfo) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+        if (!data) {
+            this.pageSize = 10;
+            this.page = 1;
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.pageSize = _data["pageSize"] !== undefined ? _data["pageSize"] : 10;
+            this.page = _data["page"] !== undefined ? _data["page"] : 1;
+        }
+    }
+
+    static fromJS(data: any): PageInfo {
+        data = typeof data === 'object' ? data : {};
+        let result = new PageInfo();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["pageSize"] = this.pageSize;
+        data["page"] = this.page;
+        return data;
+    }
+}
+
+export interface IPageInfo {
+    pageSize: number;
+    page: number;
+}
+
+export class ProblemDetails implements IProblemDetails {
+    type?: string | undefined;
+    title?: string | undefined;
+    status?: number | undefined;
+    detail?: string | undefined;
+    instance?: string | undefined;
+
+    [key: string]: any;
+
+    constructor(data?: IProblemDetails) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            for (var property in _data) {
+                if (_data.hasOwnProperty(property))
+                    this[property] = _data[property];
+            }
+            this.type = _data["type"];
+            this.title = _data["title"];
+            this.status = _data["status"];
+            this.detail = _data["detail"];
+            this.instance = _data["instance"];
+        }
+    }
+
+    static fromJS(data: any): ProblemDetails {
+        data = typeof data === 'object' ? data : {};
+        let result = new ProblemDetails();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        for (var property in this) {
+            if (this.hasOwnProperty(property))
+                data[property] = this[property];
+        }
+        data["type"] = this.type;
+        data["title"] = this.title;
+        data["status"] = this.status;
+        data["detail"] = this.detail;
+        data["instance"] = this.instance;
+        return data;
+    }
+}
+
+export interface IProblemDetails {
+    type?: string | undefined;
+    title?: string | undefined;
+    status?: number | undefined;
+    detail?: string | undefined;
+    instance?: string | undefined;
+
+    [key: string]: any;
+}
+
+export class QueryBusinessTransactionDataIn implements IQueryBusinessTransactionDataIn {
+    pageInfo!: PageInfo;
+    search?: string | undefined;
+    status?: BusinessTransactionStatus;
+    companyId?: string | undefined;
+
+    constructor(data?: IQueryBusinessTransactionDataIn) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+        if (!data) {
+            this.pageInfo = new PageInfo();
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.pageInfo = _data["pageInfo"] ? PageInfo.fromJS(_data["pageInfo"]) : new PageInfo();
+            this.search = _data["search"];
+            this.status = _data["status"];
+            this.companyId = _data["companyId"];
+        }
+    }
+
+    static fromJS(data: any): QueryBusinessTransactionDataIn {
+        data = typeof data === 'object' ? data : {};
+        let result = new QueryBusinessTransactionDataIn();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["pageInfo"] = this.pageInfo ? this.pageInfo.toJSON() : undefined as any;
+        data["search"] = this.search;
+        data["status"] = this.status;
+        data["companyId"] = this.companyId;
+        return data;
+    }
+}
+
+export interface IQueryBusinessTransactionDataIn {
+    pageInfo: PageInfo;
+    search?: string | undefined;
+    status?: BusinessTransactionStatus;
+    companyId?: string | undefined;
+}
+
 export class QueryFormDataOut implements IQueryFormDataOut {
     count!: number;
     data!: FormTemplateDataOut[] | undefined;
@@ -551,6 +1859,188 @@ export interface IQueryFormDataOut {
 export enum SortingType {
     Ascending = "Ascending",
     Descending = "Descending",
+}
+
+export class StepDetailsDataOut implements IStepDetailsDataOut {
+    id!: string;
+    name!: string | undefined;
+    description?: string | undefined;
+    order!: number;
+    status!: StepStatus;
+    requirements!: StepRequirementDataOut[] | undefined;
+    extraDocuments!: StepDocumentDataOut[] | undefined;
+
+    constructor(data?: IStepDetailsDataOut) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.id = _data["id"];
+            this.name = _data["name"];
+            this.description = _data["description"];
+            this.order = _data["order"];
+            this.status = _data["status"];
+            if (Array.isArray(_data["requirements"])) {
+                this.requirements = [] as any;
+                for (let item of _data["requirements"])
+                    this.requirements!.push(StepRequirementDataOut.fromJS(item));
+            }
+            if (Array.isArray(_data["extraDocuments"])) {
+                this.extraDocuments = [] as any;
+                for (let item of _data["extraDocuments"])
+                    this.extraDocuments!.push(StepDocumentDataOut.fromJS(item));
+            }
+        }
+    }
+
+    static fromJS(data: any): StepDetailsDataOut {
+        data = typeof data === 'object' ? data : {};
+        let result = new StepDetailsDataOut();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["id"] = this.id;
+        data["name"] = this.name;
+        data["description"] = this.description;
+        data["order"] = this.order;
+        data["status"] = this.status;
+        if (Array.isArray(this.requirements)) {
+            data["requirements"] = [];
+            for (let item of this.requirements)
+                data["requirements"].push(item ? item.toJSON() : undefined as any);
+        }
+        if (Array.isArray(this.extraDocuments)) {
+            data["extraDocuments"] = [];
+            for (let item of this.extraDocuments)
+                data["extraDocuments"].push(item ? item.toJSON() : undefined as any);
+        }
+        return data;
+    }
+}
+
+export interface IStepDetailsDataOut {
+    id: string;
+    name: string | undefined;
+    description?: string | undefined;
+    order: number;
+    status: StepStatus;
+    requirements: StepRequirementDataOut[] | undefined;
+    extraDocuments: StepDocumentDataOut[] | undefined;
+}
+
+export class StepDocumentDataOut implements IStepDocumentDataOut {
+    id!: string;
+    fileName!: string | undefined;
+    sizeBytes!: number;
+
+    constructor(data?: IStepDocumentDataOut) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.id = _data["id"];
+            this.fileName = _data["fileName"];
+            this.sizeBytes = _data["sizeBytes"];
+        }
+    }
+
+    static fromJS(data: any): StepDocumentDataOut {
+        data = typeof data === 'object' ? data : {};
+        let result = new StepDocumentDataOut();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["id"] = this.id;
+        data["fileName"] = this.fileName;
+        data["sizeBytes"] = this.sizeBytes;
+        return data;
+    }
+}
+
+export interface IStepDocumentDataOut {
+    id: string;
+    fileName: string | undefined;
+    sizeBytes: number;
+}
+
+export class StepRequirementDataOut implements IStepRequirementDataOut {
+    id!: string;
+    name!: string | undefined;
+    isRequired!: boolean;
+    documents!: StepDocumentDataOut[] | undefined;
+
+    constructor(data?: IStepRequirementDataOut) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.id = _data["id"];
+            this.name = _data["name"];
+            this.isRequired = _data["isRequired"];
+            if (Array.isArray(_data["documents"])) {
+                this.documents = [] as any;
+                for (let item of _data["documents"])
+                    this.documents!.push(StepDocumentDataOut.fromJS(item));
+            }
+        }
+    }
+
+    static fromJS(data: any): StepRequirementDataOut {
+        data = typeof data === 'object' ? data : {};
+        let result = new StepRequirementDataOut();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["id"] = this.id;
+        data["name"] = this.name;
+        data["isRequired"] = this.isRequired;
+        if (Array.isArray(this.documents)) {
+            data["documents"] = [];
+            for (let item of this.documents)
+                data["documents"].push(item ? item.toJSON() : undefined as any);
+        }
+        return data;
+    }
+}
+
+export interface IStepRequirementDataOut {
+    id: string;
+    name: string | undefined;
+    isRequired: boolean;
+    documents: StepDocumentDataOut[] | undefined;
+}
+
+export enum StepStatus {
+    Missing = "Missing",
+    Submitted = "Submitted",
+    Verified = "Verified",
 }
 
 export interface FileParameter {

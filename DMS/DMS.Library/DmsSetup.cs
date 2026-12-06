@@ -68,6 +68,8 @@ namespace DMS.Library
             collection.AddScoped<IFileStorage, LocalFileStorage>();
             collection.AddScoped<IFormTemplateService, FormTemplateService>();
             collection.AddScoped<IDocumentService, DocumentService>();
+            collection.AddScoped<IBusinessTransactionService, BusinessTransactionService>();
+            collection.AddScoped<ICompanyService, CompanyService>();
             //collection.AddScoped<IFileService, FileService>();
             //if (appConfig.Sftp.SftpOnPremise)
             //{

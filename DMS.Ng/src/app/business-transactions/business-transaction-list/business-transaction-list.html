@@ -1,53 +1,190 @@
-<div class="mock-banner">◐ Prikaz sa mokovanim podacima — nije povezano sa bazom</div>
-
 <header class="page-head">
   <div>
     <h1 class="page-title">Poslovne transakcije</h1>
     <p class="page-sub">Praćenje sekvence od zahteva do fakture, po klijentu.</p>
   </div>
-  <button class="btn-primary" type="button">
+  <button class="btn-primary" type="button" (click)="openCreate()">
     <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>
     Nova transakcija
   </button>
 </header>
 
-<div class="stats">
-  <div class="stat">
-    <div class="stat-num bad">{{ stats().missingDocument }}</div>
-    <div class="stat-label">čekaju dokument</div>
+@if (statistics(); as stats) {
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-num bad">{{ stats.missingDocuments }}</div>
+      <div class="stat-label">čekaju dokument</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num warn">{{ stats.pendingVerification }}</div>
+      <div class="stat-label">čekaju verifikaciju</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num warn">{{ stats.awaitingCompletion }}</div>
+      <div class="stat-label">čekaju završnu potvrdu</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num good">{{ stats.completed }}</div>
+      <div class="stat-label">završeno</div>
+    </div>
   </div>
-  <div class="stat">
-    <div class="stat-num warn">{{ stats().pendingVerification }}</div>
-    <div class="stat-label">čekaju verifikaciju</div>
+}
+
+<div class="toolbar">
+  <div class="search-bar">
+    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6"/><path d="M17 17l-4.5-4.5"/></svg>
+    <input
+      type="text"
+      placeholder="Pretraži po klijentu ili šifri..."
+      [value]="searchTerm()"
+      (input)="onSearch($any($event.target).value)"
+      (keydown.enter)="applyFilters()"
+    />
   </div>
-  <div class="stat">
-    <div class="stat-num">{{ stats().completed }}</div>
-    <div class="stat-label">kompletirano</div>
-  </div>
+  <select class="filter-select" aria-label="Status" (change)="onStatusFilter($any($event.target).value)">
+    <option value="" [selected]="!statusFilter()">Svi statusi</option>
+    @for (option of statusOptions; track option.value) {
+      <option [value]="option.value" [selected]="option.value === statusFilter()">{{ option.label }}</option>
+    }
+  </select>
+  <select class="filter-select" aria-label="Klijent" (change)="onCompanyFilter($any($event.target).value)">
+    <option value="" [selected]="!companyFilter()">Svi klijenti</option>
+    @for (company of companies(); track company.value) {
+      <option [value]="company.value" [selected]="company.value === companyFilter()">{{ company.name }}</option>
+    }
+  </select>
+  <select class="filter-select page-size-select toolbar-push" aria-label="Broj redova po strani" (change)="onPageSizeChange(+$any($event.target).value)">
+    @for (size of pageSizes; track size) {
+      <option [value]="size" [selected]="size === pageSize()">{{ size }} po strani</option>
+    }
+  </select>
 </div>
 
-<div class="section-label">Aktivne i nedavne transakcije</div>
+@if (loadFailed()) {
+  <p class="error-text">Transakcije nisu učitane. Proveri da li API radi pa osveži stranicu.</p>
+}
 
-<div class="tx-list">
-  @for (transaction of transactions(); track transaction.code) {
-    <a class="tx-card" [routerLink]="['/business-transactions', transaction.code]">
-      <div class="tx-id">
-        <div class="tx-client">{{ transaction.client }}</div>
-        <div class="tx-code">{{ transaction.code }}</div>
-      </div>
-
-      <div class="tx-stepper">
-        @for (step of transaction.steps; track step.name; let j = $index) {
-          <div class="step" [class.line-done]="j > 0 && transaction.steps[j - 1].status === 'verified'">
-            <app-status-dot [status]="step.status" />
-            <div class="step-label">{{ step.name }}</div>
-          </div>
+<div class="table-card">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Klijent</th>
+          <th>Proces</th>
+          <th class="col-status">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (transaction of transactions(); track transaction.code) {
+          <tr class="clickable" (click)="open(transaction)">
+            <td class="cell-client">
+              <a class="tx-client" [routerLink]="['/business-transactions', transaction.code]" (click)="$event.stopPropagation()">{{ transaction.companyName }}</a>
+              <div class="tx-code">{{ transaction.code }}</div>
+            </td>
+            <td>
+              <div class="tx-stepper">
+                @for (step of transaction.steps; track $index; let j = $index) {
+                  <div class="step" [class.line-done]="j > 0 && toStepStatus(transaction.steps![j - 1].status) === 'verified'">
+                    <app-status-dot [status]="toStepStatus(step.status)" />
+                    <div class="step-label">{{ step.name }}</div>
+                  </div>
+                }
+              </div>
+            </td>
+            <td class="col-status">
+              @let flag = statusFlag(transaction.status, transaction.missingDocuments);
+              <span class="tx-flag" [class]="flag.statusClass">{{ flag.label }}</span>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="3" class="empty-cell">
+              @if (appliedSearch() || statusFilter() || companyFilter()) {
+                Nema transakcija koje odgovaraju izabranim filterima.
+              } @else if (!loadFailed()) {
+                Još nema transakcija. Napravi prvu preko dugmeta „Nova transakcija“.
+              }
+            </td>
+          </tr>
         }
-      </div>
-
-      <div class="tx-flag" [class]="flag(transaction).statusClass">{{ flag(transaction).label }}</div>
-
-      <svg class="chevron" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4.5l6 5.5-6 5.5"/></svg>
-    </a>
-  }
+      </tbody>
+    </table>
+  </div>
+  <div class="table-footer">
+    <span class="table-total">Ukupno: {{ totalCount() }}</span>
+    <div class="table-pager">
+      <button type="button" (click)="onPageChange(page() - 1)" [disabled]="page() === 1" aria-label="Prethodna strana">
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4.5 6 10.5l6.5 6"/></svg>
+      </button>
+      <span class="table-pager-status">Strana {{ page() }} od {{ totalPages() }}</span>
+      <button type="button" (click)="onPageChange(page() + 1)" [disabled]="page() === totalPages()" aria-label="Sledeća strana">
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4.5l6.5 6-6.5 6"/></svg>
+      </button>
+    </div>
+  </div>
 </div>
+
+@if (createOpen()) {
+  <div class="modal-backdrop" (click)="closeCreate()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-title" (click)="$event.stopPropagation()">
+      <h2 id="create-title" class="modal-title">Nova transakcija</h2>
+      <p class="modal-text">Izaberi klijenta. Transakcija dobija šifru i sve korake automatski.</p>
+
+      <label class="field">
+        <span>Klijent</span>
+        <div class="combo">
+          <input
+            type="text"
+            placeholder="Izaberi ili upiši novog"
+            autocomplete="off"
+            [value]="companyName()"
+            (input)="companyName.set($any($event.target).value); companyMenuOpen.set(true)"
+            (focus)="companyMenuOpen.set(true)"
+            (blur)="companyMenuOpen.set(false)"
+            (keydown.enter)="create()"
+          />
+          <svg class="combo-chevron" [class.open]="companyMenuOpen()" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 5 5 5-5"/></svg>
+          @if (companyMenuOpen()) {
+            <div class="combo-menu" role="listbox">
+              @for (company of filteredCompanies(); track company.value) {
+                <button
+                  type="button"
+                  class="combo-option"
+                  role="option"
+                  [class.selected]="company.name === companyName()"
+                  (mousedown)="$event.preventDefault()"
+                  (click)="pickCompany(company.name!)"
+                >
+                  {{ company.name }}
+                </button>
+              }
+              @if (newCompanyCandidate(); as candidate) {
+                <button type="button" class="combo-option combo-add" (mousedown)="$event.preventDefault()" (click)="pickCompany(candidate)">
+                  <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>
+                  Novi klijent „{{ candidate }}“
+                </button>
+              } @else if (filteredCompanies().length === 0) {
+                <div class="combo-empty">Još nema klijenata. Upiši naziv novog.</div>
+              }
+            </div>
+          }
+        </div>
+      </label>
+
+      @if (createError()) {
+        <p class="error-text">{{ createError() }}</p>
+      }
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" [disabled]="creating()" (click)="closeCreate()">Otkaži</button>
+        <button class="btn-primary" type="button" [disabled]="creating()" (click)="create()">
+          @if (creating()) {
+            <span class="spinner" aria-hidden="true"></span>
+            Pravljenje...
+          } @else {
+            Napravi transakciju
+          }
+        </button>
+      </div>
+    </div>
+  </div>
+}

@@ -1,7 +1,10 @@
+using CSharpFunctionalExtensions;
 using DMS.Library.Data;
 using DMS.Library.Repositories.Interfaces;
 using DMS.Library.Repositories.Models;
+using DMS.Shared.Commons;
 using DMS.Shared.Repositories;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace DMS.Library.Repositories.Implementations
@@ -10,5 +13,33 @@ namespace DMS.Library.Repositories.Implementations
     {
         public DocumentRepository(DmsContext context, ILogger<DocumentRepository> logger)
             : base(context, logger) { }
+
+        // A file attached to a step, with the step and its process
+        public async Task<Result<DocumentEntity, ResponseError>> GetStepDocument(Guid id)
+        {
+            try
+            {
+                var documentFromDb = await _dbContext.Set<DocumentEntity>()
+                    .Include(x => x.Step!)
+                        .ThenInclude(x => x.Process)
+                    .Include(x => x.Step!)
+                        .ThenInclude(x => x.StepDefinition)
+                    .FirstOrDefaultAsync(x => !x.IsDeleted && x.DmsId == id && x.StepId != null);
+
+                if (documentFromDb == null)
+                {
+                    return new ResponseError(
+                        ResponseErrorCode.Database_NotFound,
+                        "The given document doesn't exist in the system."
+                    );
+                }
+                return documentFromDb;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "{ErrorMessage}", ex.Message);
+                return new ResponseError(ResponseErrorCode.Exception, "An error occurred.");
+            }
+        }
     }
 }

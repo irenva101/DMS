@@ -1,70 +1,227 @@
+<a class="back-link" routerLink="/business-transactions">
+  <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4.5 6 10.5l6.5 6"/></svg>
+  Sve transakcije
+</a>
+
+@switch (loadState()) {
+  @case ('notFound') {
+    <p class="page-sub">Transakcija nije pronađena.</p>
+  }
+  @case ('failed') {
+    <p class="error-text">Transakcija nije učitana. Proveri da li API radi pa osveži stranicu.</p>
+  }
+}
+
 @if (transaction(); as tx) {
-  <a class="back-link" routerLink="/business-transactions">
-    <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4.5 6 10.5l6.5 6"/></svg>
-    Sve transakcije
-  </a>
-
-  <div class="mock-banner">◐ Prikaz sa mokovanim podacima — nije povezano sa bazom</div>
-
   <header class="page-head">
     <div>
-      <h1 class="page-title">{{ tx.client }}</h1>
-      <p class="page-sub">{{ tx.code }}</p>
+      <h1 class="page-title">{{ tx.companyName }}</h1>
+      <p class="page-sub">
+        {{ tx.code }}
+        @if (flag(); as f) {
+          <span class="tx-flag" [class]="f.statusClass">{{ f.label }}</span>
+        }
+      </p>
     </div>
+    @if (tx.isCompleted) {
+      <button class="btn-secondary" type="button" (click)="confirmAction.set('reopen')">Ponovo otvori</button>
+    } @else {
+      <button
+        class="btn-primary"
+        type="button"
+        [disabled]="!canComplete()"
+        [title]="canComplete() ? '' : 'Završava se kad su svi koraci verifikovani'"
+        (click)="confirmAction.set('complete')"
+      >
+        <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>
+        Završi transakciju
+      </button>
+    }
   </header>
 
-  <app-step-progress [steps]="progressSteps(tx)" />
+  @if (tx.isCompleted) {
+    <div class="locked-banner">
+      <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="9" width="11" height="8" rx="1.5"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg>
+      Transakcija je završena i zaključana. Fajlovi se mogu preuzeti, ali ne i menjati.
+    </div>
+  }
+
+  @if (actionError()) {
+    <p class="error-text">{{ actionError() }}</p>
+  }
+
+  <app-step-progress [steps]="progressSteps()" />
 
   <div class="section-label">Koraci transakcije</div>
 
   <div class="steps-row">
-    @for (step of tx.steps; track step.name; let j = $index) {
-      <div class="step-card" [class.line-done]="j > 0 && statusOf(tx.steps[j - 1].name) === 'verified'">
+    @for (step of tx.steps; track step.id; let j = $index) {
+      @let status = toStepStatus(step.status);
+      <div class="step-card" [class.line-done]="j > 0 && toStepStatus(tx.steps![j - 1].status) === 'verified'" [class.busy]="busyStepId() === step.id">
         <div class="step-head">
-          <app-status-dot [status]="statusOf(step.name)" [size]="26" />
+          <app-status-dot [status]="status" [size]="26" />
           <div class="step-name">{{ step.name }}</div>
-          <div class="step-doc-type">{{ step.expectedDocument }}</div>
-          <div class="step-status" [class]="statusOf(step.name)">{{ statusLabel(statusOf(step.name)) }}</div>
+          @if (step.description) {
+            <div class="step-description">{{ step.description }}</div>
+          }
+          <div class="step-status" [class]="status">{{ statusLabel(status) }}</div>
         </div>
 
-        <div
-          class="dropzone"
-          [class.dragover]="dragOverStep() === step.name"
-          tabindex="0"
-          role="button"
-          (dragover)="onDragOver($event, step.name)"
-          (dragleave)="onDragLeave(step.name)"
-          (drop)="onDrop($event, step.name)"
-          (click)="fileInput.click()"
-          (keydown.enter)="fileInput.click()"
-        >
-          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13V4M6.5 7.5 10 4l3.5 3.5"/><path d="M4 13v1.5A1.5 1.5 0 0 0 5.5 16h9a1.5 1.5 0 0 0 1.5-1.5V13"/></svg>
-          <span>Prevuci fajl ili klikni</span>
-          <input #fileInput type="file" multiple hidden (change)="onFileSelect($event, step.name)" />
-        </div>
-
-        @if (documentsOf(step.name).length) {
-          <ul class="doc-chip-list">
-            @for (document of documentsOf(step.name); track document) {
-              <li class="doc-chip">
-                <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h6l3 3v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/></svg>
-                <span class="doc-chip-name">{{ document }}</span>
-                <button type="button" class="doc-chip-remove" (click)="removeDocument(step.name, document)" aria-label="Ukloni dokument">×</button>
-              </li>
+        @for (requirement of step.requirements; track requirement.id) {
+          <div class="requirement">
+            <div class="requirement-name">
+              {{ requirement.name }}
+              @if (!requirement.isRequired) {
+                <span class="requirement-optional">opciono</span>
+              }
+            </div>
+            @if (requirement.documents?.length) {
+              <ul class="doc-chip-list">
+                @for (document of requirement.documents; track document.id) {
+                  <li class="doc-chip">
+                    <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h6l3 3v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/></svg>
+                    <button type="button" class="doc-chip-name" [title]="'Preuzmi ' + document.fileName" (click)="download(document)">{{ document.fileName }}</button>
+                    @if (!locked()) {
+                      <button type="button" class="doc-chip-remove" (click)="askDelete(document)" aria-label="Obriši fajl">×</button>
+                    }
+                  </li>
+                }
+              </ul>
             }
-          </ul>
+            @if (!locked()) {
+              <div
+                class="dropzone"
+                [class.dragover]="dragOverTarget() === requirement.id"
+                tabindex="0"
+                role="button"
+                (dragover)="onDragOver($event, requirement.id!)"
+                (dragleave)="onDragLeave(requirement.id!)"
+                (drop)="onDrop($event, step, requirement.id)"
+                (click)="requirementInput.click()"
+                (keydown.enter)="requirementInput.click()"
+              >
+                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13V4M6.5 7.5 10 4l3.5 3.5"/><path d="M4 13v1.5A1.5 1.5 0 0 0 5.5 16h9a1.5 1.5 0 0 0 1.5-1.5V13"/></svg>
+                <span>Prevuci fajl ili klikni</span>
+                <input #requirementInput type="file" multiple hidden (change)="onFileSelect($event, step, requirement.id)" />
+              </div>
+            }
+          </div>
         }
 
-        @if (statusOf(step.name) === 'pending') {
-          <button class="verify-btn" type="button" (click)="verify(step.name)">Verifikuj</button>
+        @if (step.extraDocuments?.length || !locked()) {
+          <div class="requirement">
+            <div class="requirement-name muted">Dodatni prilozi</div>
+            @if (step.extraDocuments?.length) {
+              <ul class="doc-chip-list">
+                @for (document of step.extraDocuments; track document.id) {
+                  <li class="doc-chip">
+                    <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h6l3 3v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/></svg>
+                    <button type="button" class="doc-chip-name" [title]="'Preuzmi ' + document.fileName" (click)="download(document)">{{ document.fileName }}</button>
+                    @if (!locked()) {
+                      <button type="button" class="doc-chip-remove" (click)="askDelete(document)" aria-label="Obriši fajl">×</button>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+            @if (!locked()) {
+              <button
+                type="button"
+                class="extra-btn"
+                [class.dragover]="dragOverTarget() === 'extra-' + step.id"
+                (dragover)="onDragOver($event, 'extra-' + step.id)"
+                (dragleave)="onDragLeave('extra-' + step.id)"
+                (drop)="onDrop($event, step)"
+                (click)="extraInput.click()"
+              >
+                + Dodaj prilog
+              </button>
+              <input #extraInput type="file" multiple hidden (change)="onFileSelect($event, step)" />
+            }
+          </div>
+        }
+
+        @if (busyStepId() === step.id) {
+          <div class="step-busy"><span class="spinner" aria-hidden="true"></span> Čuvanje...</div>
+        } @else if (!locked() && step.status === ApiStepStatus.Submitted) {
+          <button class="verify-btn" type="button" (click)="stepToVerify.set(step)">Verifikuj</button>
         }
       </div>
     }
   </div>
-} @else {
-  <p class="page-sub">Transakcija nije pronađena.</p>
-  <a class="back-link" routerLink="/business-transactions">
-    <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4.5 6 10.5l6.5 6"/></svg>
-    Sve transakcije
-  </a>
+}
+
+@if (documentToDelete(); as document) {
+  <div class="modal-backdrop" (click)="closeModals()">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" (click)="$event.stopPropagation()">
+      <div class="modal-icon">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>
+      </div>
+      <h2 id="delete-title" class="modal-title">Obrisati fajl?</h2>
+      <p class="modal-text">
+        Fajl <strong>„{{ document.fileName }}“</strong> biće uklonjen iz koraka. Ako je korak bio verifikovan, verifikacija se poništava.
+      </p>
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" [disabled]="working()" (click)="closeModals()">Otkaži</button>
+        <button class="btn-danger" type="button" [disabled]="working()" (click)="confirmDelete()">
+          @if (working()) {
+            <span class="spinner" aria-hidden="true"></span>
+            Brisanje...
+          } @else {
+            Obriši
+          }
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (confirmAction(); as action) {
+  <div class="modal-backdrop" (click)="closeModals()">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" (click)="$event.stopPropagation()">
+      @if (action === 'complete') {
+        <div class="modal-icon good">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>
+        </div>
+        <h2 id="confirm-title" class="modal-title">Završiti transakciju?</h2>
+        <p class="modal-text">Svi koraci su verifikovani. Posle završetka transakcija se zaključava: fajlovi se ne mogu dodavati ni brisati dok se ponovo ne otvori.</p>
+      } @else {
+        <h2 id="confirm-title" class="modal-title">Ponovo otvoriti transakciju?</h2>
+        <p class="modal-text">Transakcija se otključava, pa se fajlovi ponovo mogu dodavati i brisati. Posle izmena treba je ponovo završiti.</p>
+      }
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" [disabled]="working()" (click)="closeModals()">Otkaži</button>
+        <button class="btn-primary" type="button" [disabled]="working()" (click)="confirmCompleteOrReopen()">
+          @if (working()) {
+            <span class="spinner" aria-hidden="true"></span>
+          }
+          {{ action === 'complete' ? 'Završi' : 'Ponovo otvori' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (stepToVerify(); as step) {
+  <div class="modal-backdrop" (click)="closeModals()">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="verify-title" (click)="$event.stopPropagation()">
+      <div class="modal-icon good">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>
+      </div>
+      <h2 id="verify-title" class="modal-title">Verifikovati korak?</h2>
+      <p class="modal-text">
+        Potvrđuješ da su dokumenti u koraku <strong>„{{ step.name }}“</strong> pregledani i ispravni.
+        Ako se kasnije doda ili obriše fajl, verifikacija se poništava.
+      </p>
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" [disabled]="working()" (click)="closeModals()">Otkaži</button>
+        <button class="btn-primary" type="button" [disabled]="working()" (click)="confirmVerify()">
+          @if (working()) {
+            <span class="spinner" aria-hidden="true"></span>
+          }
+          Verifikuj
+        </button>
+      </div>
+    </div>
+  </div>
 }

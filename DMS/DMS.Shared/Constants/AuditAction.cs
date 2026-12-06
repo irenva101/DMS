@@ -16,5 +16,6 @@ namespace DMS.Shared.Constants
         BillCreated = 8,
         BillUpdated = 9,
         ProcessCreated = 10,
+        ProcessDeleted = 11,
     }
 }

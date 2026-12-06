@@ -30,20 +30,20 @@ namespace DMS.Library.Helpers
             return CountMissing(step) > 0 ? StepStatus.Missing : StepStatus.Submitted;
         }
 
-        public static BusinessTransactionStatus GetStatus(bool isCompleted, int missingDocuments, int unverifiedSteps)
+        public static ProcessStatus GetStatus(bool isCompleted, int missingDocuments, int unverifiedSteps)
         {
             if (isCompleted)
-                return BusinessTransactionStatus.Completed;
+                return ProcessStatus.Completed;
             if (missingDocuments > 0)
-                return BusinessTransactionStatus.MissingDocuments;
+                return ProcessStatus.MissingDocuments;
             if (unverifiedSteps > 0)
-                return BusinessTransactionStatus.PendingVerification;
+                return ProcessStatus.PendingVerification;
 
-            return BusinessTransactionStatus.AwaitingCompletion;
+            return ProcessStatus.AwaitingCompletion;
         }
 
         // Expects Steps with StepDefinition.DocumentRequirements and Documents loaded
-        public static BusinessTransactionStatus GetStatus(ProcessEntity process) =>
+        public static ProcessStatus GetStatus(ProcessEntity process) =>
             GetStatus(
                 process.IsCompleted,
                 process.Steps.Sum(CountMissing),

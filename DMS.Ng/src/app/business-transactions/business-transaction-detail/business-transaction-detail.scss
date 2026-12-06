@@ -52,6 +52,8 @@
 
 .steps-row {
   display: flex;
+  // Each card is as tall as its own content, not as the tallest step
+  align-items: flex-start;
   gap: 26px;
   overflow-x: auto;
   padding: 4px 4px 10px;

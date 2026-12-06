@@ -2,24 +2,24 @@ using DMS.Library.Helpers;
 using DMS.Library.Repositories.Models;
 using DMS.Shared.Constants;
 
-namespace DMS.Library.Services.Models.BusinessTransaction.DataOut
+namespace DMS.Library.Services.Models.Process.DataOut
 {
-    public class BusinessTransactionDetailsDataOut
+    public class ProcessDetailsDataOut
     {
         public string Code { get; set; }
         public string CompanyName { get; set; }
-        public BusinessTransactionStatus Status { get; set; }
+        public ProcessStatus Status { get; set; }
         public int MissingDocuments { get; set; }
         public bool IsCompleted { get; set; }
         public List<StepDetailsDataOut> Steps { get; set; } = [];
 
-        public BusinessTransactionDetailsDataOut()
+        public ProcessDetailsDataOut()
         {
 
         }
 
         // Expects Company and Steps with StepDefinition.DocumentRequirements and non-deleted Documents loaded
-        public BusinessTransactionDetailsDataOut(ProcessEntity x)
+        public ProcessDetailsDataOut(ProcessEntity x)
         {
             Code = x.Code;
             CompanyName = x.Company.Name;
@@ -74,6 +74,25 @@ namespace DMS.Library.Services.Models.BusinessTransaction.DataOut
             ExtraDocuments = documents
                 .Where(d => d.RequirementId == null)
                 .Select(d => new StepDocumentDataOut(d))
+                .ToList();
+        }
+
+        // A step of the template, before the process exists (draft); Id is the step definition's id
+        public StepDetailsDataOut(StepDefinitionEntity x)
+        {
+            Id = x.DmsId;
+            Name = x.Name;
+            Description = x.Description;
+            Order = x.Order;
+            Status = StepStatus.Missing;
+            Requirements = x.DocumentRequirements
+                .OrderBy(r => r.SortOrder)
+                .Select(r => new StepRequirementDataOut
+                {
+                    Id = r.DmsId,
+                    Name = r.Name,
+                    IsRequired = r.IsRequired,
+                })
                 .ToList();
         }
     }

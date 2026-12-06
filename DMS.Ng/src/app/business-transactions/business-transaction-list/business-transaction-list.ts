@@ -2,14 +2,13 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import {
-  BusinessTransactionDataOut,
-  BusinessTransactionStatisticsDataOut,
-  BusinessTransactionStatus,
+  ProcessDataOut,
+  ProcessStatisticsDataOut,
+  ProcessStatus,
   Client,
-  CreateBusinessTransactionDataIn,
   GuidDictionaryItem,
   PageInfo,
-  QueryBusinessTransactionDataIn
+  QueryProcessDataIn
 } from '../../api/api-reference';
 import { StatusDot } from '../status-dot/status-dot';
 import { statusFlag, toStepStatus } from '../business-transaction.model';
@@ -22,31 +21,31 @@ const SEARCH_DELAY_MS = 2000;
   imports: [RouterLink, StatusDot],
   templateUrl: './business-transaction-list.html',
   styleUrl: './business-transaction-list.scss',
-  host: { '(document:keydown.escape)': 'closeCreate()' }
+  host: { '(document:keydown.escape)': 'closeCreate(); cancelDelete()' }
 })
 export class BusinessTransactionList {
   private readonly client = inject(Client);
   private readonly router = inject(Router);
 
-  protected readonly transactions = signal<BusinessTransactionDataOut[]>([]);
+  protected readonly transactions = signal<ProcessDataOut[]>([]);
   protected readonly totalCount = signal(0);
-  protected readonly statistics = signal<BusinessTransactionStatisticsDataOut | null>(null);
+  protected readonly statistics = signal<ProcessStatisticsDataOut | null>(null);
   protected readonly loadFailed = signal(false);
 
   protected readonly searchTerm = signal('');
   // The search the shown list was loaded with; searchTerm runs ahead of it while typing
   protected readonly appliedSearch = signal('');
-  protected readonly statusFilter = signal<BusinessTransactionStatus | ''>('');
+  protected readonly statusFilter = signal<ProcessStatus | ''>('');
   protected readonly companyFilter = signal('');
   protected readonly page = signal(1);
   protected readonly pageSizes = PAGE_SIZES;
   protected readonly pageSize = signal(PAGE_SIZES[0]);
 
   protected readonly statusOptions = [
-    { value: BusinessTransactionStatus.MissingDocuments, label: 'Nedostaju dokumenti' },
-    { value: BusinessTransactionStatus.PendingVerification, label: 'Čeka verifikaciju' },
-    { value: BusinessTransactionStatus.AwaitingCompletion, label: 'Čeka završnu potvrdu' },
-    { value: BusinessTransactionStatus.Completed, label: 'Završeno' }
+    { value: ProcessStatus.MissingDocuments, label: 'Nedostaju dokumenti' },
+    { value: ProcessStatus.PendingVerification, label: 'Čeka verifikaciju' },
+    { value: ProcessStatus.AwaitingCompletion, label: 'Čeka završnu potvrdu' },
+    { value: ProcessStatus.Completed, label: 'Završeno' }
   ];
 
   protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.totalCount() / this.pageSize())));
@@ -54,8 +53,13 @@ export class BusinessTransactionList {
   protected readonly statusFlag = statusFlag;
   protected readonly toStepStatus = toStepStatus;
 
+  // Delete modal
+  protected readonly transactionToDelete = signal<ProcessDataOut | null>(null);
+  protected readonly deleting = signal(false);
+  protected readonly deleteError = signal(false);
+  protected readonly ProcessStatus = ProcessStatus;
+
   // New transaction modal
-  protected readonly creating = signal(false);
   protected readonly createOpen = signal(false);
   protected readonly createError = signal<string | null>(null);
   protected readonly companies = signal<GuidDictionaryItem[]>([]);
@@ -90,7 +94,7 @@ export class BusinessTransactionList {
 
   private load(): void {
     const search = this.searchTerm().trim();
-    const dataIn = new QueryBusinessTransactionDataIn({
+    const dataIn = new QueryProcessDataIn({
       pageInfo: new PageInfo({ page: this.page(), pageSize: this.pageSize() }),
       search: search || undefined,
       status: this.statusFilter() || undefined,
@@ -123,7 +127,7 @@ export class BusinessTransactionList {
     this.searchTimer = setTimeout(() => this.applyFilters(), SEARCH_DELAY_MS);
   }
 
-  protected onStatusFilter(status: BusinessTransactionStatus | ''): void {
+  protected onStatusFilter(status: ProcessStatus | ''): void {
     this.statusFilter.set(status);
     this.applyFilters();
   }
@@ -149,8 +153,39 @@ export class BusinessTransactionList {
     this.load();
   }
 
-  protected open(transaction: BusinessTransactionDataOut): void {
+  protected open(transaction: ProcessDataOut): void {
     this.router.navigate(['/business-transactions', transaction.code]);
+  }
+
+  protected askDelete(transaction: ProcessDataOut): void {
+    this.deleteError.set(false);
+    this.transactionToDelete.set(transaction);
+  }
+
+  protected cancelDelete(): void {
+    if (!this.deleting()) this.transactionToDelete.set(null);
+  }
+
+  protected confirmDelete(): void {
+    const transaction = this.transactionToDelete();
+    if (!transaction) return;
+
+    this.deleting.set(true);
+    this.deleteError.set(false);
+    this.client.deleteProcess(transaction.code!).subscribe({
+      next: () => {
+        this.deleting.set(false);
+        this.transactionToDelete.set(null);
+        // The last row of a page that is not the first one: show the previous page
+        if (this.transactions().length === 1 && this.page() > 1) this.page.update((p) => p - 1);
+        this.load();
+        this.loadStatistics();
+      },
+      error: () => {
+        this.deleting.set(false);
+        this.deleteError.set(true);
+      }
+    });
   }
 
   protected openCreate(): void {
@@ -169,7 +204,7 @@ export class BusinessTransactionList {
   }
 
   protected closeCreate(): void {
-    if (!this.creating()) this.createOpen.set(false);
+    this.createOpen.set(false);
   }
 
   protected pickCompany(name: string): void {
@@ -184,23 +219,11 @@ export class BusinessTransactionList {
       return;
     }
 
+    // Nothing is saved yet; the draft page saves the transaction with its first file
     const company = this.selectedCompany();
-    this.creating.set(true);
-    this.createError.set(null);
-    this.client
-      .createBusinessTransaction(
-        new CreateBusinessTransactionDataIn({ companyId: company?.value, companyName: company ? undefined : name })
-      )
-      .subscribe({
-        next: (code) => {
-          this.creating.set(false);
-          this.createOpen.set(false);
-          this.router.navigate(['/business-transactions', code]);
-        },
-        error: () => {
-          this.creating.set(false);
-          this.createError.set('Transakcija nije napravljena. Pokušaj ponovo.');
-        }
-      });
+    this.createOpen.set(false);
+    this.router.navigate(['/business-transactions', 'novi'], {
+      queryParams: { companyId: company?.value, companyName: company?.name ?? name }
+    });
   }
 }

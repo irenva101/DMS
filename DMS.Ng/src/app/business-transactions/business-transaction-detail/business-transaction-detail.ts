@@ -1,11 +1,13 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { concatMap, from } from 'rxjs';
+import { Router, RouterLink } from '@angular/router';
+import { Observable, concatMap, from, map, switchMap } from 'rxjs';
 import {
   ApiException,
-  BusinessTransactionDetailsDataOut,
-  BusinessTransactionStatus,
+  ProcessDetailsDataOut,
+  ProcessStatus,
   Client,
+  CustomerType,
+  FileParameter,
   StepDetailsDataOut,
   StepDocumentDataOut,
   StepStatus as ApiStepStatus
@@ -17,19 +19,81 @@ import { ProgressStep, StepProgress } from '../../shared/step-progress/step-prog
 // Same as FileRules.MaxFileSizeBytes on the backend
 const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
 
+// The same page shows business transactions and distribution cases; the route says which
+const TEXTS = {
+  transaction: {
+    backLink: '/business-transactions',
+    backLabel: 'Sve transakcije',
+    notFound: 'Transakcija nije pronađena.',
+    loadFailed: 'Transakcija nije učitana. Proveri da li API radi pa osveži stranicu.',
+    completeButton: 'Završi transakciju',
+    lockedBanner: 'Transakcija je završena i zaključana. Fajlovi se mogu preuzeti, ali ne i menjati.',
+    stepsLabel: 'Koraci transakcije',
+    completeTitle: 'Završiti transakciju?',
+    completeText: 'Svi koraci su verifikovani. Posle završetka transakcija se zaključava: fajlovi se ne mogu dodavati ni brisati dok se ponovo ne otvori.',
+    reopenTitle: 'Ponovo otvoriti transakciju?',
+    reopenText: 'Transakcija se otključava, pa se fajlovi ponovo mogu dodavati i brisati. Posle izmena treba je ponovo završiti.',
+    completeFailed: 'Transakcija nije završena. Pokušaj ponovo.',
+    reopenFailed: 'Transakcija nije ponovo otvorena. Pokušaj ponovo.',
+    draftHint: 'Nova transakcija: čuva se tek kad dodaš prvi fajl.',
+    leaveText: 'Nijedan fajl nije dodat, pa transakcija neće biti sačuvana.'
+  },
+  distribution: {
+    backLink: '/distribucija-foseko',
+    backLabel: 'Svi slučajevi',
+    notFound: 'Slučaj nije pronađen.',
+    loadFailed: 'Slučaj nije učitan. Proveri da li API radi pa osveži stranicu.',
+    completeButton: 'Završi slučaj',
+    lockedBanner: 'Slučaj je završen i zaključan. Fajlovi se mogu preuzeti, ali ne i menjati.',
+    stepsLabel: 'Koraci slučaja',
+    completeTitle: 'Završiti slučaj?',
+    completeText: 'Svi koraci su verifikovani. Posle završetka slučaj se zaključava: fajlovi se ne mogu dodavati ni brisati dok se ponovo ne otvori.',
+    reopenTitle: 'Ponovo otvoriti slučaj?',
+    reopenText: 'Slučaj se otključava, pa se fajlovi ponovo mogu dodavati i brisati. Posle izmena treba ga ponovo završiti.',
+    completeFailed: 'Slučaj nije završen. Pokušaj ponovo.',
+    reopenFailed: 'Slučaj nije ponovo otvoren. Pokušaj ponovo.',
+    draftHint: 'Nov slučaj: čuva se tek kad dodaš prvi fajl.',
+    leaveText: 'Nijedan fajl nije dodat, pa slučaj neće biti sačuvan.'
+  }
+};
+
 @Component({
   selector: 'app-business-transaction-detail',
   imports: [RouterLink, StatusDot, StepProgress],
   templateUrl: './business-transaction-detail.html',
   styleUrl: './business-transaction-detail.scss',
-  host: { '(document:keydown.escape)': 'closeModals()' }
+  host: {
+    '(document:keydown.escape)': 'closeModals()',
+    '(window:beforeunload)': 'onBeforeUnload($event)'
+  }
 })
 export class BusinessTransactionDetail {
   private readonly client = inject(Client);
+  private readonly router = inject(Router);
 
-  code = input.required<string>();
+  // Empty for a draft
+  code = input<string>();
+  // From the route data; the router sets undefined when the route has none
+  kind = input<keyof typeof TEXTS | undefined>('transaction');
+  // A new process that is saved only with its first file; the rest comes from query params
+  draft = input<boolean | undefined>(false);
+  companyId = input<string>();
+  companyName = input<string>();
+  countryCode = input<string>();
+  tip = input<string>();
 
-  protected readonly transaction = signal<BusinessTransactionDetailsDataOut | null>(null);
+  // Set once the draft is saved, or when leaving it needs no confirmation
+  private canLeaveDraft = false;
+  private leaveResolve?: (leave: boolean) => void;
+  protected readonly leaveConfirmOpen = signal(false);
+
+  protected readonly texts = computed(() => TEXTS[this.kind() ?? 'transaction']);
+  // A foreign distribution case goes back to the foreign customers tab
+  protected readonly backQueryParams = computed(() =>
+    (this.draft() ? this.tip() === 'inostrani' : this.code()?.startsWith('DIST-I-')) ? { tip: 'inostrani' } : null
+  );
+
+  protected readonly transaction = signal<ProcessDetailsDataOut | null>(null);
   protected readonly loadState = signal<'loading' | 'loaded' | 'notFound' | 'failed'>('loading');
   protected readonly actionError = signal<string | null>(null);
   protected readonly busyStepId = signal<string | null>(null);
@@ -46,7 +110,7 @@ export class BusinessTransactionDetail {
 
   protected readonly locked = computed(() => this.transaction()?.isCompleted ?? false);
   protected readonly canComplete = computed(
-    () => this.transaction()?.status === BusinessTransactionStatus.AwaitingCompletion
+    () => this.transaction()?.status === ProcessStatus.AwaitingCompletion
   );
   protected readonly flag = computed(() => {
     const tx = this.transaction();
@@ -59,15 +123,17 @@ export class BusinessTransactionDetail {
   constructor() {
     effect(() => {
       this.code();
+      this.draft();
       untracked(() => {
         this.loadState.set('loading');
-        this.load();
+        if (this.draft()) this.loadDraft();
+        else this.load();
       });
     });
   }
 
   private load(): void {
-    this.client.getBusinessTransaction(this.code()).subscribe({
+    this.client.getProcess(this.code()!).subscribe({
       next: (transaction) => {
         this.transaction.set(transaction);
         this.loadState.set('loaded');
@@ -76,6 +142,117 @@ export class BusinessTransactionDetail {
         this.loadState.set(error instanceof ApiException && error.status === 404 ? 'notFound' : 'failed');
       }
     });
+  }
+
+  private customerType(): CustomerType {
+    return this.tip() === 'inostrani' ? CustomerType.Foreign : CustomerType.Domestic;
+  }
+
+  // Shows the template's steps; nothing is saved until the first file
+  private loadDraft(): void {
+    if (!this.companyId() && !this.companyName()) {
+      // Opened without the list's modal
+      this.canLeaveDraft = true;
+      this.router.navigate([this.texts().backLink], { queryParams: this.backQueryParams(), replaceUrl: true });
+      return;
+    }
+
+    const request =
+      this.kind() === 'distribution'
+        ? this.client.getDistributionTemplate(this.customerType())
+        : this.client.getBusinessTransactionTemplate();
+    request.subscribe({
+      next: (steps) => {
+        this.transaction.set(
+          new ProcessDetailsDataOut({
+            // No code until saved
+            code: '',
+            companyName: this.companyName() ?? '',
+            status: ProcessStatus.MissingDocuments,
+            // Same rule as ProcessStatusRules.MissingDocuments on the backend
+            missingDocuments: steps.reduce(
+              (sum, s) => sum + Math.max(1, s.requirements?.filter((r) => r.isRequired).length ?? 0),
+              0
+            ),
+            isCompleted: false,
+            steps
+          })
+        );
+        this.loadState.set('loaded');
+      },
+      error: () => this.loadState.set('failed')
+    });
+  }
+
+  // The first file saves the draft; other files dropped with it are uploaded right after
+  private createWithFiles(step: StepDetailsDataOut, requirementId: string | undefined, files: File[]): void {
+    const [first, ...rest] = files;
+    const companyName = this.companyId() ? undefined : this.companyName();
+    const create: Observable<string> =
+      this.kind() === 'distribution'
+        ? this.client.createDistribution(
+            this.customerType(),
+            this.companyId(),
+            companyName,
+            this.countryCode(),
+            step.id,
+            requirementId,
+            toFileParameter(first)
+          )
+        : this.client.createBusinessTransaction(
+            this.companyId(),
+            companyName,
+            undefined,
+            step.id,
+            requirementId,
+            toFileParameter(first)
+          );
+
+    create.subscribe({
+      next: (code) => {
+        // Saved from here on, so leaving needs no confirmation
+        this.canLeaveDraft = true;
+        const openSaved = () => this.router.navigate([this.texts().backLink, code], { replaceUrl: true });
+        if (!rest.length) {
+          openSaved();
+          return;
+        }
+
+        // Saved steps have their own ids; the draft's step is found by its order.
+        // The saved page opens even if one of these fails, and shows which files are there
+        this.client
+          .getProcess(code)
+          .pipe(
+            map((process) => process.steps?.find((s) => s.order === step.order)?.id),
+            switchMap((stepId) =>
+              from(rest).pipe(concatMap((file) => this.client.uploadStepDocument(stepId, requirementId, toFileParameter(file))))
+            )
+          )
+          .subscribe({ complete: openSaved, error: openSaved });
+      },
+      error: () => {
+        this.busyStepId.set(null);
+        this.actionError.set('Fajl nije sačuvan. Mora biti dozvoljenog tipa i manji od 50 MB.');
+      }
+    });
+  }
+
+  // Used by the route's canDeactivate
+  canLeave(): boolean | Promise<boolean> {
+    if (!this.draft() || this.canLeaveDraft) return true;
+    this.leaveConfirmOpen.set(true);
+    return new Promise((resolve) => (this.leaveResolve = resolve));
+  }
+
+  protected answerLeave(leave: boolean): void {
+    this.leaveConfirmOpen.set(false);
+    this.leaveResolve?.(leave);
+    this.leaveResolve = undefined;
+  }
+
+  // Closing the tab or reloading; the browser shows its own message
+  protected onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.draft() && !this.canLeaveDraft) event.preventDefault();
   }
 
   protected statusLabel(status: StepStatus): string {
@@ -115,8 +292,12 @@ export class BusinessTransactionDetail {
 
     this.actionError.set(null);
     this.busyStepId.set(step.id!);
+    if (this.draft()) {
+      this.createWithFiles(step, requirementId, files);
+      return;
+    }
     from(files)
-      .pipe(concatMap((file) => this.client.uploadStepDocument(step.id, requirementId, { data: file, fileName: file.name })))
+      .pipe(concatMap((file) => this.client.uploadStepDocument(step.id, requirementId, toFileParameter(file))))
       .subscribe({
         complete: () => {
           this.busyStepId.set(null);
@@ -179,18 +360,17 @@ export class BusinessTransactionDetail {
     this.working.set(true);
     const request =
       action === 'complete'
-        ? this.client.completeBusinessTransaction(this.code())
-        : this.client.reopenBusinessTransaction(this.code());
+        ? this.client.completeProcess(this.code()!)
+        : this.client.reopenProcess(this.code()!);
     request.subscribe({
       next: () => this.finishModal(),
       error: () =>
-        this.finishModal(
-          action === 'complete' ? 'Transakcija nije završena. Pokušaj ponovo.' : 'Transakcija nije ponovo otvorena. Pokušaj ponovo.'
-        )
+        this.finishModal(action === 'complete' ? this.texts().completeFailed : this.texts().reopenFailed)
     });
   }
 
   protected closeModals(): void {
+    if (this.leaveConfirmOpen()) this.answerLeave(false);
     if (this.working()) return;
     this.documentToDelete.set(null);
     this.confirmAction.set(null);
@@ -205,4 +385,8 @@ export class BusinessTransactionDetail {
     this.actionError.set(error ?? null);
     this.load();
   }
+}
+
+function toFileParameter(file: File): FileParameter {
+  return { data: file, fileName: file.name };
 }

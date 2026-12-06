@@ -59,6 +59,7 @@ builder.Services.AddSwaggerGen(c =>
 {
     c.NonNullableReferenceTypesAsRequired();
     c.SchemaFilter<SwaggerHiddenSchemaFilter>();
+    c.OperationFilter<NullableFormFieldsOperationFilter>();
 });
 builder.Services.AddTransient<IConfigureOptions<SwaggerGenOptions>, ConfigureSwaggerGenOptions>();
 

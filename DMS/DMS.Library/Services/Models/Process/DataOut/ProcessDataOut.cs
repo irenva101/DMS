@@ -2,24 +2,24 @@ using DMS.Library.Helpers;
 using DMS.Library.Repositories.Models;
 using DMS.Shared.Constants;
 
-namespace DMS.Library.Services.Models.BusinessTransaction.DataOut
+namespace DMS.Library.Services.Models.Process.DataOut
 {
     // One row of the list
-    public class BusinessTransactionDataOut
+    public class ProcessDataOut
     {
         public string Code { get; set; }
         public string CompanyName { get; set; }
-        public BusinessTransactionStatus Status { get; set; }
+        public ProcessStatus Status { get; set; }
         public int MissingDocuments { get; set; }
-        public List<BusinessTransactionStepDataOut> Steps { get; set; } = [];
+        public List<ProcessStepDataOut> Steps { get; set; } = [];
 
-        public BusinessTransactionDataOut()
+        public ProcessDataOut()
         {
 
         }
 
         // Expects Company and Steps with StepDefinition.DocumentRequirements and Documents loaded
-        public BusinessTransactionDataOut(ProcessEntity x)
+        public ProcessDataOut(ProcessEntity x)
         {
             Code = x.Code;
             CompanyName = x.Company.Name;
@@ -27,7 +27,7 @@ namespace DMS.Library.Services.Models.BusinessTransaction.DataOut
             MissingDocuments = x.Steps.Sum(ProcessStatusRules.CountMissing);
             Steps = x.Steps
                 .OrderBy(s => s.StepDefinition.Order)
-                .Select(s => new BusinessTransactionStepDataOut
+                .Select(s => new ProcessStepDataOut
                 {
                     Name = s.StepDefinition.Name,
                     Status = ProcessStatusRules.GetStepStatus(s),
@@ -36,7 +36,7 @@ namespace DMS.Library.Services.Models.BusinessTransaction.DataOut
         }
     }
 
-    public class BusinessTransactionStepDataOut
+    public class ProcessStepDataOut
     {
         public string Name { get; set; }
         public StepStatus Status { get; set; }

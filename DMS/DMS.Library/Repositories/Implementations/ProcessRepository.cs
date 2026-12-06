@@ -3,7 +3,7 @@ using DMS.Library.Data;
 using DMS.Library.Helpers;
 using DMS.Library.Repositories.Interfaces;
 using DMS.Library.Repositories.Models;
-using DMS.Library.Services.Models.BusinessTransaction.DataIn;
+using DMS.Library.Services.Models.Process.DataIn;
 using DMS.Shared.Commons;
 using DMS.Shared.Constants;
 using DMS.Shared.Repositories;
@@ -17,11 +17,12 @@ namespace DMS.Library.Repositories.Implementations
         public ProcessRepository(DmsContext context, ILogger<ProcessRepository> logger)
             : base(context, logger) { }
 
-        public async Task<Result<PaginationDataOut<ProcessEntity>, ResponseError>> QueryBusinessTransactions(QueryBusinessTransactionDataIn dataIn)
+        // Processes of one template (TRX, DIST-D, ...)
+        public async Task<Result<PaginationDataOut<ProcessEntity>, ResponseError>> QueryProcesses(string codePrefix, QueryProcessDataIn dataIn)
         {
             try
             {
-                var query = GetBusinessTransactionsQuery();
+                var query = GetProcessesQuery().Where(x => x.ProcessType.CodePrefix == codePrefix);
 
                 //search by company name and code
                 if (!string.IsNullOrWhiteSpace(dataIn.Search))
@@ -37,13 +38,13 @@ namespace DMS.Library.Repositories.Implementations
                 //filter by status; same rules as ProcessStatusRules.GetStatus
                 query = dataIn.Status switch
                 {
-                    BusinessTransactionStatus.Completed => query.Where(x => x.IsCompleted),
-                    BusinessTransactionStatus.MissingDocuments => query.Where(x =>
+                    ProcessStatus.Completed => query.Where(x => x.IsCompleted),
+                    ProcessStatus.MissingDocuments => query.Where(x =>
                         !x.IsCompleted && x.Steps.AsQueryable().Sum(ProcessStatusRules.MissingDocuments) > 0),
-                    BusinessTransactionStatus.PendingVerification => query.Where(x =>
+                    ProcessStatus.PendingVerification => query.Where(x =>
                         !x.IsCompleted && x.Steps.AsQueryable().Sum(ProcessStatusRules.MissingDocuments) == 0
                         && x.Steps.Any(s => !s.IsVerified)),
-                    BusinessTransactionStatus.AwaitingCompletion => query.Where(x =>
+                    ProcessStatus.AwaitingCompletion => query.Where(x =>
                         !x.IsCompleted && x.Steps.AsQueryable().Sum(ProcessStatusRules.MissingDocuments) == 0
                         && x.Steps.All(s => s.IsVerified)),
                     _ => query,
@@ -69,11 +70,12 @@ namespace DMS.Library.Repositories.Implementations
             }
         }
 
-        public async Task<Result<Dictionary<BusinessTransactionStatus, int>, ResponseError>> GetBusinessTransactionStatusCounts()
+        public async Task<Result<Dictionary<ProcessStatus, int>, ResponseError>> GetStatusCounts(string codePrefix)
         {
             try
             {
-                var rows = await GetBusinessTransactionsQuery()
+                var rows = await GetProcessesQuery()
+                    .Where(x => x.ProcessType.CodePrefix == codePrefix)
                     .Select(x => new
                     {
                         x.IsCompleted,
@@ -93,11 +95,11 @@ namespace DMS.Library.Repositories.Implementations
             }
         }
 
-        public async Task<Result<ProcessEntity, ResponseError>> GetBusinessTransactionByCode(string code, bool asNoTracking = false)
+        public async Task<Result<ProcessEntity, ResponseError>> GetByCode(string code, bool asNoTracking = false)
         {
             try
             {
-                var query = WithDetails(GetBusinessTransactionsQuery().Where(x => x.Code == code));
+                var query = WithDetails(GetProcessesQuery().Where(x => x.Code == code));
 
                 if (asNoTracking)
                     query = query.AsNoTracking();
@@ -107,7 +109,7 @@ namespace DMS.Library.Repositories.Implementations
                 {
                     return new ResponseError(
                         ResponseErrorCode.Database_NotFound,
-                        "The given business transaction doesn't exist in the system."
+                        "The given process doesn't exist in the system."
                     );
                 }
                 return processFromDb;
@@ -119,10 +121,10 @@ namespace DMS.Library.Repositories.Implementations
             }
         }
 
-        private IQueryable<ProcessEntity> GetBusinessTransactionsQuery()
+        private IQueryable<ProcessEntity> GetProcessesQuery()
         {
             return _dbContext.Set<ProcessEntity>()
-                .Where(x => !x.IsDeleted && x.ProcessType.Module == ProcessModule.BusinessTransaction);
+                .Where(x => !x.IsDeleted);
         }
 
         // Everything ProcessStatusRules and the DataOuts need

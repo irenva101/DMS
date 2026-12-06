@@ -1,4 +1,4 @@
-import { BusinessTransactionStatus, StepStatus as ApiStepStatus } from '../api/api-reference';
+import { ProcessStatus, StepStatus as ApiStepStatus } from '../api/api-reference';
 
 // Also drives StatusDot and StepProgress in other modules
 export type StepStatus = 'verified' | 'pending' | 'missing';
@@ -14,13 +14,13 @@ export interface StatusFlag {
   label: string;
 }
 
-export function statusFlag(status: BusinessTransactionStatus | undefined, missingDocuments: number): StatusFlag {
+export function statusFlag(status: ProcessStatus | undefined, missingDocuments: number): StatusFlag {
   switch (status) {
-    case BusinessTransactionStatus.Completed:
+    case ProcessStatus.Completed:
       return { statusClass: 'done', label: 'završeno' };
-    case BusinessTransactionStatus.AwaitingCompletion:
+    case ProcessStatus.AwaitingCompletion:
       return { statusClass: 'pending', label: 'čeka završnu potvrdu' };
-    case BusinessTransactionStatus.PendingVerification:
+    case ProcessStatus.PendingVerification:
       return { statusClass: 'pending', label: 'čeka verifikaciju' };
     default:
       return { statusClass: 'missing', label: missingLabel(missingDocuments) };

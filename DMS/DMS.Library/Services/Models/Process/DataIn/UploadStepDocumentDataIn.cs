@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Http;
 
-namespace DMS.Library.Services.Models.BusinessTransaction.DataIn
+namespace DMS.Library.Services.Models.Process.DataIn
 {
     public class UploadStepDocumentDataIn
     {

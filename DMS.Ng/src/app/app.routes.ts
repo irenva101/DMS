@@ -1,4 +1,7 @@
-import { Routes } from '@angular/router';
+import { CanDeactivateFn, Routes } from '@angular/router';
+
+// Asks before leaving a new business transaction or distribution case that has no file yet, so it isn't saved
+const leaveDraft: CanDeactivateFn<{ canLeave(): boolean | Promise<boolean> }> = (component) => component.canLeave();
 
 function loadPlaceholder() {
   return import('./shared/module-placeholder/module-placeholder').then((m) => m.ModulePlaceholder);
@@ -12,6 +15,15 @@ export const routes: Routes = [
       import('./business-transactions/business-transaction-list/business-transaction-list').then(
         (m) => m.BusinessTransactionList
       )
+  },
+  {
+    path: 'business-transactions/novi',
+    loadComponent: () =>
+      import('./business-transactions/business-transaction-detail/business-transaction-detail').then(
+        (m) => m.BusinessTransactionDetail
+      ),
+    data: { draft: true },
+    canDeactivate: [leaveDraft]
   },
   {
     path: 'business-transactions/:code',
@@ -62,11 +74,21 @@ export const routes: Routes = [
       import('./distribucija-foseko/distribution-case-list/distribution-case-list').then((m) => m.DistributionCaseList)
   },
   {
-    path: 'distribucija-foseko/:caseId',
+    path: 'distribucija-foseko/novi',
     loadComponent: () =>
-      import('./distribucija-foseko/distribution-case-detail/distribution-case-detail').then(
-        (m) => m.DistributionCaseDetail
-      )
+      import('./business-transactions/business-transaction-detail/business-transaction-detail').then(
+        (m) => m.BusinessTransactionDetail
+      ),
+    data: { kind: 'distribution', draft: true },
+    canDeactivate: [leaveDraft]
+  },
+  {
+    path: 'distribucija-foseko/:code',
+    loadComponent: () =>
+      import('./business-transactions/business-transaction-detail/business-transaction-detail').then(
+        (m) => m.BusinessTransactionDetail
+      ),
+    data: { kind: 'distribution' }
   },
   { path: 'archive', loadComponent: loadPlaceholder, data: { name: 'Arhiva' } }
 ];

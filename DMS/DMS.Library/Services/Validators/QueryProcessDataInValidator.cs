@@ -1,11 +1,11 @@
-using DMS.Library.Services.Models.BusinessTransaction.DataIn;
+using DMS.Library.Services.Models.Process.DataIn;
 using FluentValidation;
 
 namespace DMS.Library.Services.Validators
 {
-    public class QueryBusinessTransactionDataInValidator : AbstractValidator<QueryBusinessTransactionDataIn>
+    public class QueryProcessDataInValidator : AbstractValidator<QueryProcessDataIn>
     {
-        public QueryBusinessTransactionDataInValidator()
+        public QueryProcessDataInValidator()
         {
             RuleFor(x => x.PageInfo).NotNull();
             RuleFor(x => x.PageInfo.Page).GreaterThanOrEqualTo(1).When(x => x.PageInfo != null);

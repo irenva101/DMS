@@ -1,14 +1,14 @@
-<a class="back-link" routerLink="/business-transactions">
+<a class="back-link" [routerLink]="texts().backLink" [queryParams]="backQueryParams()">
   <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4.5 6 10.5l6.5 6"/></svg>
-  Sve transakcije
+  {{ texts().backLabel }}
 </a>
 
 @switch (loadState()) {
   @case ('notFound') {
-    <p class="page-sub">Transakcija nije pronađena.</p>
+    <p class="page-sub">{{ texts().notFound }}</p>
   }
   @case ('failed') {
-    <p class="error-text">Transakcija nije učitana. Proveri da li API radi pa osveži stranicu.</p>
+    <p class="error-text">{{ texts().loadFailed }}</p>
   }
 }
 
@@ -17,7 +17,7 @@
     <div>
       <h1 class="page-title">{{ tx.companyName }}</h1>
       <p class="page-sub">
-        {{ tx.code }}
+        {{ draft() ? texts().draftHint : tx.code }}
         @if (flag(); as f) {
           <span class="tx-flag" [class]="f.statusClass">{{ f.label }}</span>
         }
@@ -25,7 +25,7 @@
     </div>
     @if (tx.isCompleted) {
       <button class="btn-secondary" type="button" (click)="confirmAction.set('reopen')">Ponovo otvori</button>
-    } @else {
+    } @else if (!draft()) {
       <button
         class="btn-primary"
         type="button"
@@ -34,7 +34,7 @@
         (click)="confirmAction.set('complete')"
       >
         <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>
-        Završi transakciju
+        {{ texts().completeButton }}
       </button>
     }
   </header>
@@ -42,7 +42,7 @@
   @if (tx.isCompleted) {
     <div class="locked-banner">
       <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="9" width="11" height="8" rx="1.5"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg>
-      Transakcija je završena i zaključana. Fajlovi se mogu preuzeti, ali ne i menjati.
+      {{ texts().lockedBanner }}
     </div>
   }
 
@@ -52,7 +52,7 @@
 
   <app-step-progress [steps]="progressSteps()" />
 
-  <div class="section-label">Koraci transakcije</div>
+  <div class="section-label">{{ texts().stepsLabel }}</div>
 
   <div class="steps-row">
     @for (step of tx.steps; track step.id; let j = $index) {
@@ -183,11 +183,11 @@
         <div class="modal-icon good">
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg>
         </div>
-        <h2 id="confirm-title" class="modal-title">Završiti transakciju?</h2>
-        <p class="modal-text">Svi koraci su verifikovani. Posle završetka transakcija se zaključava: fajlovi se ne mogu dodavati ni brisati dok se ponovo ne otvori.</p>
+        <h2 id="confirm-title" class="modal-title">{{ texts().completeTitle }}</h2>
+        <p class="modal-text">{{ texts().completeText }}</p>
       } @else {
-        <h2 id="confirm-title" class="modal-title">Ponovo otvoriti transakciju?</h2>
-        <p class="modal-text">Transakcija se otključava, pa se fajlovi ponovo mogu dodavati i brisati. Posle izmena treba je ponovo završiti.</p>
+        <h2 id="confirm-title" class="modal-title">{{ texts().reopenTitle }}</h2>
+        <p class="modal-text">{{ texts().reopenText }}</p>
       }
       <div class="modal-actions">
         <button class="btn-secondary" type="button" [disabled]="working()" (click)="closeModals()">Otkaži</button>
@@ -221,6 +221,19 @@
           }
           Verifikuj
         </button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (leaveConfirmOpen()) {
+  <div class="modal-backdrop" (click)="answerLeave(false)">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="leave-title" (click)="$event.stopPropagation()">
+      <h2 id="leave-title" class="modal-title">Napustiti stranicu?</h2>
+      <p class="modal-text">{{ texts().leaveText }}</p>
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" (click)="answerLeave(false)">Ostani</button>
+        <button class="btn-danger" type="button" (click)="answerLeave(true)">Napusti</button>
       </div>
     </div>
   </div>

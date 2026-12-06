@@ -3,37 +3,37 @@ using DMS.Library.Helpers;
 using DMS.Library.Repositories.Models;
 using DMS.Library.Repositories.UOWs;
 using DMS.Library.Services.Interfaces;
-using DMS.Library.Services.Models.BusinessTransaction.DataIn;
-using DMS.Library.Services.Models.BusinessTransaction.DataOut;
+using DMS.Library.Services.Models.Process.DataIn;
+using DMS.Library.Services.Models.Process.DataOut;
 using DMS.Shared.Commons;
 using DMS.Shared.Constants;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
 namespace DMS.Library.Services.Implementations
 {
-    public class BusinessTransactionService(
+    // Shared by all process modules; a module is chosen by its template's code prefix
+    public class ProcessService(
         IUnitOfWork _unitOfWork,
         IFileStorage _fileStorage,
-        ILogger<BusinessTransactionService> _logger
-        ) : IBusinessTransactionService
+        ILogger<ProcessService> _logger
+        ) : IProcessService
     {
-        private const string CodePrefix = "TRX";
-
         // TODO: the signed-in user once login exists
         private static readonly Guid UserId = Guid.Empty;
 
-        public async Task<Result<PaginationDataOut<BusinessTransactionDataOut>, ResponseError>> Query(QueryBusinessTransactionDataIn dataIn)
+        public async Task<Result<PaginationDataOut<ProcessDataOut>, ResponseError>> Query(string codePrefix, QueryProcessDataIn dataIn)
         {
             try
             {
-                var processesFromDb = await _unitOfWork.GetProcessRepository().QueryBusinessTransactions(dataIn);
+                var processesFromDb = await _unitOfWork.GetProcessRepository().QueryProcesses(codePrefix, dataIn);
                 if (processesFromDb.IsFailure)
                     return processesFromDb.Error;
 
-                return new PaginationDataOut<BusinessTransactionDataOut>
+                return new PaginationDataOut<ProcessDataOut>
                 {
                     Count = processesFromDb.Value.Count,
-                    Data = processesFromDb.Value.Data.Select(x => new BusinessTransactionDataOut(x)).ToList(),
+                    Data = processesFromDb.Value.Data.Select(x => new ProcessDataOut(x)).ToList(),
                 };
             }
             catch (Exception ex)
@@ -43,21 +43,21 @@ namespace DMS.Library.Services.Implementations
             }
         }
 
-        public async Task<Result<BusinessTransactionStatisticsDataOut, ResponseError>> GetStatistics()
+        public async Task<Result<ProcessStatisticsDataOut, ResponseError>> GetStatistics(string codePrefix)
         {
             try
             {
-                var countsFromDb = await _unitOfWork.GetProcessRepository().GetBusinessTransactionStatusCounts();
+                var countsFromDb = await _unitOfWork.GetProcessRepository().GetStatusCounts(codePrefix);
                 if (countsFromDb.IsFailure)
                     return countsFromDb.Error;
 
                 var counts = countsFromDb.Value;
-                return new BusinessTransactionStatisticsDataOut
+                return new ProcessStatisticsDataOut
                 {
-                    MissingDocuments = counts.GetValueOrDefault(BusinessTransactionStatus.MissingDocuments),
-                    PendingVerification = counts.GetValueOrDefault(BusinessTransactionStatus.PendingVerification),
-                    AwaitingCompletion = counts.GetValueOrDefault(BusinessTransactionStatus.AwaitingCompletion),
-                    Completed = counts.GetValueOrDefault(BusinessTransactionStatus.Completed),
+                    MissingDocuments = counts.GetValueOrDefault(ProcessStatus.MissingDocuments),
+                    PendingVerification = counts.GetValueOrDefault(ProcessStatus.PendingVerification),
+                    AwaitingCompletion = counts.GetValueOrDefault(ProcessStatus.AwaitingCompletion),
+                    Completed = counts.GetValueOrDefault(ProcessStatus.Completed),
                 };
             }
             catch (Exception ex)
@@ -67,15 +67,15 @@ namespace DMS.Library.Services.Implementations
             }
         }
 
-        public async Task<Result<BusinessTransactionDetailsDataOut, ResponseError>> Get(string code)
+        public async Task<Result<ProcessDetailsDataOut, ResponseError>> Get(string code)
         {
             try
             {
-                var processFromDb = await _unitOfWork.GetProcessRepository().GetBusinessTransactionByCode(code, asNoTracking: true);
+                var processFromDb = await _unitOfWork.GetProcessRepository().GetByCode(code, asNoTracking: true);
                 if (processFromDb.IsFailure)
                     return processFromDb.Error;
 
-                return new BusinessTransactionDetailsDataOut(processFromDb.Value);
+                return new ProcessDetailsDataOut(processFromDb.Value);
             }
             catch (Exception ex)
             {
@@ -84,13 +84,43 @@ namespace DMS.Library.Services.Implementations
             }
         }
 
-        public async Task<Result<string, ResponseError>> Create(CreateBusinessTransactionDataIn dataIn)
+        // Steps of the template for a draft, before the process exists
+        public async Task<Result<List<StepDetailsDataOut>, ResponseError>> GetTemplate(string codePrefix)
         {
             try
             {
-                var processTypeFromDb = await _unitOfWork.GetProcessTypeRepository().GetActiveByModule(ProcessModule.BusinessTransaction);
+                var processTypeFromDb = await _unitOfWork.GetProcessTypeRepository().GetActiveByCodePrefix(codePrefix);
                 if (processTypeFromDb.IsFailure)
                     return processTypeFromDb.Error;
+
+                return processTypeFromDb.Value.StepDefinitions.Select(d => new StepDetailsDataOut(d)).ToList();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error: {ExceptionMessage}", ex.Message);
+                return new ResponseError(ResponseErrorCode.Exception, "An error occurred.");
+            }
+        }
+
+        public async Task<Result<string, ResponseError>> Create(string codePrefix, CreateProcessDataIn dataIn)
+        {
+            try
+            {
+                var processTypeFromDb = await _unitOfWork.GetProcessTypeRepository().GetActiveByCodePrefix(codePrefix);
+                if (processTypeFromDb.IsFailure)
+                    return processTypeFromDb.Error;
+
+                var definition = processTypeFromDb.Value.StepDefinitions.FirstOrDefault(d => d.DmsId == dataIn.StepDefinitionId);
+                if (definition == null)
+                    return new ResponseError(ResponseErrorCode.BadRequest, "The step doesn't belong to this template.");
+
+                DocumentRequirementEntity? requirement = null;
+                if (dataIn.RequirementId != null)
+                {
+                    requirement = definition.DocumentRequirements.FirstOrDefault(r => r.DmsId == dataIn.RequirementId);
+                    if (requirement == null)
+                        return new ResponseError(ResponseErrorCode.BadRequest, "The requested document doesn't belong to this step.");
+                }
 
                 var company = await GetOrCreateCompany(dataIn);
                 if (company.IsFailure)
@@ -99,13 +129,13 @@ namespace DMS.Library.Services.Implementations
                 return await _unitOfWork.CreateResilientTransaction().ExecuteAsync<Result<string, ResponseError>>(async () =>
                 {
                     var year = DateTime.UtcNow.Year;
-                    var sequence = await _unitOfWork.GetCodeSequenceRepository().GetNextValue(CodePrefix, year);
+                    var sequence = await _unitOfWork.GetCodeSequenceRepository().GetNextValue(codePrefix, year);
                     if (sequence.IsFailure)
                         return sequence.Error;
 
                     var process = new ProcessEntity
                     {
-                        Code = $"{CodePrefix}-{year}-{sequence.Value:0000}",
+                        Code = $"{codePrefix}-{year}-{sequence.Value:0000}",
                         Company = company.Value,
                         ProcessTypeId = processTypeFromDb.Value.Id,
                         LastUpdateTime = DateTime.UtcNow,
@@ -121,6 +151,11 @@ namespace DMS.Library.Services.Implementations
                     var audit = await AddAudit(AuditAction.ProcessCreated, process, description: company.Value.Name);
                     if (audit.IsFailure)
                         return audit.Error;
+
+                    var step = process.Steps.First(s => s.StepDefinitionId == definition.Id);
+                    var attached = await AttachDocument(process, step, definition, requirement, dataIn.File);
+                    if (attached.IsFailure)
+                        return attached.Error;
 
                     return process.Code;
                 });
@@ -142,7 +177,7 @@ namespace DMS.Library.Services.Implementations
 
                 var step = stepFromDb.Value;
                 if (step.Process.IsCompleted)
-                    return new ResponseError(ResponseErrorCode.BadRequest, "The business transaction is completed.");
+                    return new ResponseError(ResponseErrorCode.BadRequest, "The process is completed.");
 
                 DocumentRequirementEntity? requirement = null;
                 if (dataIn.RequirementId != null)
@@ -152,40 +187,15 @@ namespace DMS.Library.Services.Implementations
                         return new ResponseError(ResponseErrorCode.BadRequest, "The requested document doesn't belong to this step.");
                 }
 
-                var definition = step.StepDefinition;
-                var storageKey = $"{step.Process.Code}_{StorageKey.Sanitize(step.Process.Company.Name)}"
-                    + $"/{definition.Order:00}_{StorageKey.Sanitize(definition.Name)}"
-                    + $"/{StorageKey.FileName(dataIn.File.FileName)}";
-
                 return await _unitOfWork.CreateResilientTransaction().ExecuteAsync<Result<bool, ResponseError>>(async () =>
                 {
-                    var document = new DocumentEntity
-                    {
-                        OriginalFileName = dataIn.File.FileName,
-                        StorageKey = storageKey,
-                        ContentType = dataIn.File.ContentType,
-                        SizeBytes = dataIn.File.Length,
-                        StepId = step.Id,
-                        RequirementId = requirement?.Id,
-                    };
-
-                    var added = await _unitOfWork.GetDocumentRepository().AddAsync(document);
-                    if (added.IsFailure)
-                        return added.Error;
-
-                    var audit = await AddAudit(AuditAction.DocumentAttached, step.Process, step, document, dataIn.File.FileName);
-                    if (audit.IsFailure)
-                        return audit.Error;
+                    var attached = await AttachDocument(step.Process, step, step.StepDefinition, requirement, dataIn.File);
+                    if (attached.IsFailure)
+                        return attached.Error;
 
                     var reset = await ResetVerification(step);
                     if (reset.IsFailure)
                         return reset.Error;
-
-                    // Written inside the transaction, so a failed write rolls back the rows
-                    await using var content = dataIn.File.OpenReadStream();
-                    var saved = await _fileStorage.SaveAsync(storageKey, content);
-                    if (saved.IsFailure)
-                        return saved.Error;
 
                     return true;
                 });
@@ -209,7 +219,7 @@ namespace DMS.Library.Services.Implementations
                 var document = documentFromDb.Value;
                 var step = document.Step!;
                 if (step.Process.IsCompleted)
-                    return new ResponseError(ResponseErrorCode.BadRequest, "The business transaction is completed.");
+                    return new ResponseError(ResponseErrorCode.BadRequest, "The process is completed.");
 
                 var removed = _unitOfWork.GetDocumentRepository().Remove(document);
                 if (removed.IsFailure)
@@ -246,7 +256,7 @@ namespace DMS.Library.Services.Implementations
 
                 var step = stepFromDb.Value;
                 if (step.Process.IsCompleted)
-                    return new ResponseError(ResponseErrorCode.BadRequest, "The business transaction is completed.");
+                    return new ResponseError(ResponseErrorCode.BadRequest, "The process is completed.");
 
                 if (ProcessStatusRules.GetStepStatus(step) != StepStatus.Submitted)
                     return new ResponseError(ResponseErrorCode.BadRequest, "Only a step with all required documents submitted can be verified.");
@@ -275,13 +285,13 @@ namespace DMS.Library.Services.Implementations
         {
             try
             {
-                var processFromDb = await _unitOfWork.GetProcessRepository().GetBusinessTransactionByCode(code);
+                var processFromDb = await _unitOfWork.GetProcessRepository().GetByCode(code);
                 if (processFromDb.IsFailure)
                     return processFromDb.Error;
 
                 var process = processFromDb.Value;
-                if (ProcessStatusRules.GetStatus(process) != BusinessTransactionStatus.AwaitingCompletion)
-                    return new ResponseError(ResponseErrorCode.BadRequest, "Only a business transaction with all steps verified can be completed.");
+                if (ProcessStatusRules.GetStatus(process) != ProcessStatus.AwaitingCompletion)
+                    return new ResponseError(ResponseErrorCode.BadRequest, "Only a process with all steps verified can be completed.");
 
                 process.IsCompleted = true;
                 process.LastUpdateTime = DateTime.UtcNow;
@@ -308,13 +318,13 @@ namespace DMS.Library.Services.Implementations
         {
             try
             {
-                var processFromDb = await _unitOfWork.GetProcessRepository().GetBusinessTransactionByCode(code);
+                var processFromDb = await _unitOfWork.GetProcessRepository().GetByCode(code);
                 if (processFromDb.IsFailure)
                     return processFromDb.Error;
 
                 var process = processFromDb.Value;
                 if (!process.IsCompleted)
-                    return new ResponseError(ResponseErrorCode.BadRequest, "The business transaction is not completed.");
+                    return new ResponseError(ResponseErrorCode.BadRequest, "The process is not completed.");
 
                 process.IsCompleted = false;
                 process.LastUpdateTime = DateTime.UtcNow;
@@ -336,7 +346,80 @@ namespace DMS.Library.Services.Implementations
             }
         }
 
-        private async Task<Result<CompanyEntity, ResponseError>> GetOrCreateCompany(CreateBusinessTransactionDataIn dataIn)
+        // Soft delete; steps and files stay, but the process no longer shows anywhere
+        public async Task<Result<bool, ResponseError>> Delete(string code)
+        {
+            try
+            {
+                var processFromDb = await _unitOfWork.GetProcessRepository().GetByCode(code);
+                if (processFromDb.IsFailure)
+                    return processFromDb.Error;
+
+                var process = processFromDb.Value;
+                if (process.IsCompleted)
+                    return new ResponseError(ResponseErrorCode.BadRequest, "A completed process has to be reopened before it can be deleted.");
+
+                var removed = _unitOfWork.GetProcessRepository().Remove(process);
+                if (removed.IsFailure)
+                    return removed.Error;
+
+                var audit = await AddAudit(AuditAction.ProcessDeleted, process, description: process.Company.Name);
+                if (audit.IsFailure)
+                    return audit.Error;
+
+                var completed = await _unitOfWork.CompleteAsync();
+                if (completed.IsFailure)
+                    return completed.Error;
+
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error: {ExceptionMessage}", ex.Message);
+                return new ResponseError(ResponseErrorCode.Exception, "An error occurred.");
+            }
+        }
+
+        // Adds the document row and its audit, then writes the file. Called inside a transaction,
+        // so a failed write rolls back the rows
+        private async Task<Result<bool, ResponseError>> AttachDocument(
+            ProcessEntity process,
+            StepEntity step,
+            StepDefinitionEntity definition,
+            DocumentRequirementEntity? requirement,
+            IFormFile file)
+        {
+            var storageKey = $"{process.Code}_{StorageKey.Sanitize(process.Company.Name)}"
+                + $"/{definition.Order:00}_{StorageKey.Sanitize(definition.Name)}"
+                + $"/{StorageKey.FileName(file.FileName)}";
+
+            var document = new DocumentEntity
+            {
+                OriginalFileName = file.FileName,
+                StorageKey = storageKey,
+                ContentType = file.ContentType,
+                SizeBytes = file.Length,
+                Step = step,
+                RequirementId = requirement?.Id,
+            };
+
+            var added = await _unitOfWork.GetDocumentRepository().AddAsync(document);
+            if (added.IsFailure)
+                return added.Error;
+
+            var audit = await AddAudit(AuditAction.DocumentAttached, process, step, document, file.FileName);
+            if (audit.IsFailure)
+                return audit.Error;
+
+            await using var content = file.OpenReadStream();
+            var saved = await _fileStorage.SaveAsync(storageKey, content);
+            if (saved.IsFailure)
+                return saved.Error;
+
+            return true;
+        }
+
+        private async Task<Result<CompanyEntity, ResponseError>> GetOrCreateCompany(CreateProcessDataIn dataIn)
         {
             if (dataIn.CompanyId != null)
                 return await _unitOfWork.GetCompanyRepository().GetByDmsIdAsync(dataIn.CompanyId);
@@ -349,7 +432,7 @@ namespace DMS.Library.Services.Implementations
                 return existing.Error;
 
             // Saved together with the process
-            return new CompanyEntity { Name = name, CountryCode = "RS" };
+            return new CompanyEntity { Name = name, CountryCode = dataIn.CountryCode?.ToUpperInvariant() ?? "RS" };
         }
 
         // Adding or removing a file means the step has to be checked again

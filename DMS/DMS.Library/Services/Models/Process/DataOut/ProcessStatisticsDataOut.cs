@@ -1,7 +1,7 @@
-namespace DMS.Library.Services.Models.BusinessTransaction.DataOut
+namespace DMS.Library.Services.Models.Process.DataOut
 {
-    // Counts over all business transactions, not just one page
-    public class BusinessTransactionStatisticsDataOut
+    // Counts over all processes of one template, not just one page
+    public class ProcessStatisticsDataOut
     {
         public int MissingDocuments { get; set; }
         public int PendingVerification { get; set; }

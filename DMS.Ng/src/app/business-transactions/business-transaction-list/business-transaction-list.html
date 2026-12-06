@@ -72,6 +72,7 @@
           <th>Klijent</th>
           <th>Proces</th>
           <th class="col-status">Status</th>
+          <th class="col-actions" aria-label="Akcije"></th>
         </tr>
       </thead>
       <tbody>
@@ -95,10 +96,23 @@
               @let flag = statusFlag(transaction.status, transaction.missingDocuments);
               <span class="tx-flag" [class]="flag.statusClass">{{ flag.label }}</span>
             </td>
+            <td class="col-actions">
+              @let completed = transaction.status === ProcessStatus.Completed;
+              <button
+                class="delete-btn"
+                type="button"
+                [disabled]="completed"
+                [title]="completed ? 'Završena transakcija se briše tek kad se ponovo otvori' : 'Obriši transakciju'"
+                aria-label="Obriši transakciju"
+                (click)="$event.stopPropagation(); askDelete(transaction)"
+              >
+                <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>
+              </button>
+            </td>
           </tr>
         } @empty {
           <tr>
-            <td colspan="3" class="empty-cell">
+            <td colspan="4" class="empty-cell">
               @if (appliedSearch() || statusFilter() || companyFilter()) {
                 Nema transakcija koje odgovaraju izabranim filterima.
               } @else if (!loadFailed()) {
@@ -128,7 +142,7 @@
   <div class="modal-backdrop" (click)="closeCreate()">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-title" (click)="$event.stopPropagation()">
       <h2 id="create-title" class="modal-title">Nova transakcija</h2>
-      <p class="modal-text">Izaberi klijenta. Transakcija dobija šifru i sve korake automatski.</p>
+      <p class="modal-text">Izaberi klijenta. Transakcija se čuva tek kad dodaš prvi fajl.</p>
 
       <label class="field">
         <span>Klijent</span>
@@ -175,13 +189,35 @@
         <p class="error-text">{{ createError() }}</p>
       }
       <div class="modal-actions">
-        <button class="btn-secondary" type="button" [disabled]="creating()" (click)="closeCreate()">Otkaži</button>
-        <button class="btn-primary" type="button" [disabled]="creating()" (click)="create()">
-          @if (creating()) {
+        <button class="btn-secondary" type="button" (click)="closeCreate()">Otkaži</button>
+        <button class="btn-primary" type="button" (click)="create()">Napravi transakciju</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (transactionToDelete(); as transaction) {
+  <div class="modal-backdrop" (click)="cancelDelete()">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" (click)="$event.stopPropagation()">
+      <div class="modal-icon">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>
+      </div>
+      <h2 id="delete-title" class="modal-title">Obrisati transakciju?</h2>
+      <p class="modal-text">
+        Transakcija <strong>{{ transaction.code }}</strong> za klijenta <strong>„{{ transaction.companyName }}“</strong>
+        biće uklonjena iz liste, zajedno sa svim priloženim fajlovima.
+      </p>
+      @if (deleteError()) {
+        <p class="error-text">Transakcija nije obrisana. Pokušaj ponovo.</p>
+      }
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" [disabled]="deleting()" (click)="cancelDelete()">Otkaži</button>
+        <button class="btn-danger" type="button" [disabled]="deleting()" (click)="confirmDelete()">
+          @if (deleting()) {
             <span class="spinner" aria-hidden="true"></span>
-            Pravljenje...
+            Brisanje...
           } @else {
-            Napravi transakciju
+            Obriši
           }
         </button>
       </div>

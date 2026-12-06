@@ -1,66 +1,247 @@
-<div class="mock-banner">◐ Prikaz sa mokovanim podacima — nije povezano sa bazom</div>
-
 <header class="page-head">
   <div>
     <h1 class="page-title">Distribucija Foseko</h1>
     <p class="page-sub">Od zahteva za ponudu do isporuke, po kupcu.</p>
   </div>
+  <button class="btn-primary" type="button" (click)="openCreate()">
+    <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>
+    Novi slučaj
+  </button>
 </header>
 
-<div class="section-label">Domaći kupci</div>
-
-<div class="search-bar">
-  <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6"/><path d="M17 17l-4.5-4.5"/></svg>
-  <input
-    type="text"
-    placeholder="Pretraži kupca ili slučaj..."
-    [value]="domestic.searchTerm()"
-    (input)="onSearch(domestic, $any($event.target).value)"
-  />
+<div class="tabs" role="tablist">
+  <button type="button" class="tab" role="tab" [class.active]="!isForeign()" [attr.aria-selected]="!isForeign()" (click)="selectTab(CustomerType.Domestic)">Domaći kupci</button>
+  <button type="button" class="tab" role="tab" [class.active]="isForeign()" [attr.aria-selected]="isForeign()" (click)="selectTab(CustomerType.Foreign)">Inostrani kupci</button>
 </div>
 
-<div class="case-list">
-  @for (distributionCase of domestic.paged(); track distributionCase.id) {
-    <a class="case-card" [routerLink]="['/distribucija-foseko', distributionCase.id]">
-      <div class="case-main">
-        <div class="case-company">{{ distributionCase.company }}</div>
-        <div class="case-code">{{ distributionCase.id }}</div>
+@if (statistics(); as stats) {
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-num bad">{{ stats.missingDocuments }}</div>
+      <div class="stat-label">čekaju dokument</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num warn">{{ stats.pendingVerification }}</div>
+      <div class="stat-label">čekaju verifikaciju</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num warn">{{ stats.awaitingCompletion }}</div>
+      <div class="stat-label">čekaju završnu potvrdu</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num good">{{ stats.completed }}</div>
+      <div class="stat-label">završeno</div>
+    </div>
+  </div>
+}
+
+<div class="toolbar">
+  <div class="search-bar">
+    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6"/><path d="M17 17l-4.5-4.5"/></svg>
+    <input
+      type="text"
+      placeholder="Pretraži po kupcu ili šifri..."
+      [value]="searchTerm()"
+      (input)="onSearch($any($event.target).value)"
+      (keydown.enter)="applyFilters()"
+    />
+  </div>
+  <select class="filter-select" aria-label="Status" (change)="onStatusFilter($any($event.target).value)">
+    <option value="" [selected]="!statusFilter()">Svi statusi</option>
+    @for (option of statusOptions; track option.value) {
+      <option [value]="option.value" [selected]="option.value === statusFilter()">{{ option.label }}</option>
+    }
+  </select>
+  <select class="filter-select" aria-label="Kupac" (change)="onCompanyFilter($any($event.target).value)">
+    <option value="" [selected]="!companyFilter()">Svi kupci</option>
+    @for (company of companies(); track company.value) {
+      <option [value]="company.value" [selected]="company.value === companyFilter()">{{ company.name }}</option>
+    }
+  </select>
+  <select class="filter-select page-size-select toolbar-push" aria-label="Broj redova po strani" (change)="onPageSizeChange(+$any($event.target).value)">
+    @for (size of pageSizes; track size) {
+      <option [value]="size" [selected]="size === pageSize()">{{ size }} po strani</option>
+    }
+  </select>
+</div>
+
+@if (loadFailed()) {
+  <p class="error-text">Slučajevi nisu učitani. Proveri da li API radi pa osveži stranicu.</p>
+}
+
+<div class="table-card">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Kupac</th>
+          <th>Proces</th>
+          <th class="col-status">Status</th>
+          <th class="col-actions" aria-label="Akcije"></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (distributionCase of cases(); track distributionCase.code) {
+          <tr class="clickable" (click)="open(distributionCase)">
+            <td class="cell-client">
+              <a class="tx-client" [routerLink]="['/distribucija-foseko', distributionCase.code]" (click)="$event.stopPropagation()">{{ distributionCase.companyName }}</a>
+              <div class="tx-code">{{ distributionCase.code }}</div>
+            </td>
+            <td>
+              <div class="tx-stepper">
+                @for (step of distributionCase.steps; track $index; let j = $index) {
+                  <div class="step" [class.line-done]="j > 0 && toStepStatus(distributionCase.steps![j - 1].status) === 'verified'">
+                    <app-status-dot [status]="toStepStatus(step.status)" />
+                    <div class="step-label">{{ step.name }}</div>
+                  </div>
+                }
+              </div>
+            </td>
+            <td class="col-status">
+              @let flag = statusFlag(distributionCase.status, distributionCase.missingDocuments);
+              <span class="tx-flag" [class]="flag.statusClass">{{ flag.label }}</span>
+            </td>
+            <td class="col-actions">
+              @let completed = distributionCase.status === ProcessStatus.Completed;
+              <button
+                class="delete-btn"
+                type="button"
+                [disabled]="completed"
+                [title]="completed ? 'Završen slučaj se briše tek kad se ponovo otvori' : 'Obriši slučaj'"
+                aria-label="Obriši slučaj"
+                (click)="$event.stopPropagation(); askDelete(distributionCase)"
+              >
+                <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>
+              </button>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="4" class="empty-cell">
+              @if (appliedSearch() || statusFilter() || companyFilter()) {
+                Nema slučajeva koji odgovaraju izabranim filterima.
+              } @else if (!loadFailed()) {
+                Još nema slučajeva u ovom tabu. Napravi prvi preko dugmeta „Novi slučaj“.
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="table-footer">
+    <span class="table-total">Ukupno: {{ totalCount() }}</span>
+    <div class="table-pager">
+      <button type="button" (click)="onPageChange(page() - 1)" [disabled]="page() === 1" aria-label="Prethodna strana">
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4.5 6 10.5l6.5 6"/></svg>
+      </button>
+      <span class="table-pager-status">Strana {{ page() }} od {{ totalPages() }}</span>
+      <button type="button" (click)="onPageChange(page() + 1)" [disabled]="page() === totalPages()" aria-label="Sledeća strana">
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4.5l6.5 6-6.5 6"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+@if (createOpen()) {
+  <div class="modal-backdrop" (click)="closeCreate()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-title" (click)="$event.stopPropagation()">
+      <h2 id="create-title" class="modal-title">{{ isForeign() ? 'Novi slučaj: inostrani kupac' : 'Novi slučaj: domaći kupac' }}</h2>
+      <p class="modal-text">Izaberi kupca. Slučaj se čuva tek kad dodaš prvi fajl.</p>
+
+      <label class="field">
+        <span>Kupac</span>
+        <div class="combo">
+          <input
+            type="text"
+            placeholder="Izaberi ili upiši novog"
+            autocomplete="off"
+            [value]="companyName()"
+            (input)="companyName.set($any($event.target).value); companyMenuOpen.set(true)"
+            (focus)="companyMenuOpen.set(true)"
+            (blur)="companyMenuOpen.set(false)"
+            (keydown.enter)="create()"
+          />
+          <svg class="combo-chevron" [class.open]="companyMenuOpen()" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 5 5 5-5"/></svg>
+          @if (companyMenuOpen()) {
+            <div class="combo-menu" role="listbox">
+              @for (company of filteredCompanies(); track company.value) {
+                <button
+                  type="button"
+                  class="combo-option"
+                  role="option"
+                  [class.selected]="company.name === companyName()"
+                  (mousedown)="$event.preventDefault()"
+                  (click)="pickCompany(company.name!)"
+                >
+                  {{ company.name }}
+                </button>
+              }
+              @if (newCompanyCandidate(); as candidate) {
+                <button type="button" class="combo-option combo-add" (mousedown)="$event.preventDefault()" (click)="pickCompany(candidate)">
+                  <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>
+                  Novi kupac „{{ candidate }}“
+                </button>
+              } @else if (filteredCompanies().length === 0) {
+                <div class="combo-empty">Još nema kupaca. Upiši naziv novog.</div>
+              }
+            </div>
+          }
+        </div>
+      </label>
+
+      @if (needsCountry()) {
+        <label class="field">
+          <span>Zemlja novog kupca</span>
+          <input
+            type="text"
+            class="country-input"
+            placeholder="npr. DE"
+            maxlength="2"
+            autocomplete="off"
+            [value]="countryCode()"
+            (input)="countryCode.set($any($event.target).value.toUpperCase())"
+            (keydown.enter)="create()"
+          />
+        </label>
+      }
+
+      @if (createError()) {
+        <p class="error-text">{{ createError() }}</p>
+      }
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" (click)="closeCreate()">Otkaži</button>
+        <button class="btn-primary" type="button" (click)="create()">Napravi slučaj</button>
       </div>
-      <div class="case-flag" [class]="flag(distributionCase).statusClass">{{ flag(distributionCase).label }}</div>
-      <svg class="chevron" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4.5l6 5.5-6 5.5"/></svg>
-    </a>
-  } @empty {
-    <p class="page-sub">Nema slučaja koji odgovara pretrazi "{{ domestic.searchTerm() }}".</p>
-  }
-</div>
+    </div>
+  </div>
+}
 
-<app-pager [page]="domestic.page()" [totalPages]="domestic.totalPages()" (pageChange)="domestic.page.set($event)" />
-
-<div class="section-label foreign-label">Inostrani kupci</div>
-
-<div class="search-bar">
-  <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6"/><path d="M17 17l-4.5-4.5"/></svg>
-  <input
-    type="text"
-    placeholder="Pretraži kupca ili slučaj..."
-    [value]="foreign.searchTerm()"
-    (input)="onSearch(foreign, $any($event.target).value)"
-  />
-</div>
-
-<div class="case-list">
-  @for (distributionCase of foreign.paged(); track distributionCase.id) {
-    <a class="case-card" [routerLink]="['/distribucija-foseko', distributionCase.id]">
-      <div class="case-main">
-        <div class="case-company">{{ distributionCase.company }}</div>
-        <div class="case-code">{{ distributionCase.id }}</div>
+@if (caseToDelete(); as distributionCase) {
+  <div class="modal-backdrop" (click)="cancelDelete()">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" (click)="$event.stopPropagation()">
+      <div class="modal-icon">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>
       </div>
-      <div class="case-flag" [class]="flag(distributionCase).statusClass">{{ flag(distributionCase).label }}</div>
-      <svg class="chevron" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4.5l6 5.5-6 5.5"/></svg>
-    </a>
-  } @empty {
-    <p class="page-sub">Nema slučaja koji odgovara pretrazi "{{ foreign.searchTerm() }}".</p>
-  }
-</div>
-
-<app-pager [page]="foreign.page()" [totalPages]="foreign.totalPages()" (pageChange)="foreign.page.set($event)" />
+      <h2 id="delete-title" class="modal-title">Obrisati slučaj?</h2>
+      <p class="modal-text">
+        Slučaj <strong>{{ distributionCase.code }}</strong> za kupca <strong>„{{ distributionCase.companyName }}“</strong>
+        biće uklonjen iz liste, zajedno sa svim priloženim fajlovima.
+      </p>
+      @if (deleteError()) {
+        <p class="error-text">Slučaj nije obrisan. Pokušaj ponovo.</p>
+      }
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" [disabled]="deleting()" (click)="cancelDelete()">Otkaži</button>
+        <button class="btn-danger" type="button" [disabled]="deleting()" (click)="confirmDelete()">
+          @if (deleting()) {
+            <span class="spinner" aria-hidden="true"></span>
+            Brisanje...
+          } @else {
+            Obriši
+          }
+        </button>
+      </div>
+    </div>
+  </div>
+}

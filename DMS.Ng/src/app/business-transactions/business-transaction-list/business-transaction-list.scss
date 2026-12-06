@@ -512,3 +512,21 @@ button:disabled { opacity: 0.6; cursor: default; }
 @media (max-width: 760px) {
   .stats { grid-template-columns: 1fr 1fr; }
 }
+
+.data-table .col-actions {
+  width: 1%;
+  text-align: right;
+}
+
+.delete-btn {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-faint);
+  border-radius: 7px;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+
+.delete-btn:hover:not(:disabled) { border-color: var(--status-missing); color: var(--status-missing); }
+.delete-btn:disabled { opacity: 0.4; cursor: not-allowed; }

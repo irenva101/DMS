@@ -1,6 +1,16 @@
 <header class="page-head">
   <div>
-    <h1 class="page-title">Obrasci</h1>
+    <h1 class="page-title with-info">
+      Obrasci
+      <span class="info-icon" tabindex="0">
+        <svg viewBox="0 0 1024 1024"><path d="M512 64C264.6 64 64 264.6 64 512s200.6 448 448 448 448-200.6 448-448S759.4 64 512 64z m0 820c-205.4 0-372-166.6-372-372s166.6-372 372-372 372 166.6 372 372-166.6 372-372 372z" fill="currentColor"/><path d="M512 140c-205.4 0-372 166.6-372 372s166.6 372 372 372 372-166.6 372-372-166.6-372-372-372z m32 588c0 4.4-3.6 8-8 8h-48c-4.4 0-8-3.6-8-8V456c0-4.4 3.6-8 8-8h48c4.4 0 8 3.6 8 8v272z m-32-344a48.01 48.01 0 0 1 0-96 48.01 48.01 0 0 1 0 96z" fill="none"/><path d="M464 336a48 48 0 1 0 96 0 48 48 0 1 0-96 0z m72 112h-48c-4.4 0-8 3.6-8 8v272c0 4.4 3.6 8 8 8h48c4.4 0 8-3.6 8-8V456c0-4.4-3.6-8-8-8z" fill="currentColor"/></svg>
+        <span class="info-tooltip" role="tooltip">
+          <strong>Čemu služi ova stranica?</strong>
+          Ovde se čuvaju gotovi šabloni dokumenata (zahtevi, izjave, ugovori...) koje možete preuzeti, popuniti i koristiti.
+          Novi šablon dodajete dugmetom „Novi obrazac“.
+        </span>
+      </span>
+    </h1>
     <p class="page-sub">Gotovi šabloni dokumenata, spremni za preuzimanje.</p>
   </div>
   @if (!adding()) {
@@ -20,7 +30,17 @@
         <input type="text" placeholder="npr. Zahtev za godišnji odmor" [value]="newName()" (input)="newName.set($any($event.target).value)" />
       </label>
       <label class="field">
-        <span>Kategorija</span>
+        <span class="with-info">
+          Kategorija
+          <span class="info-icon" tabindex="0">
+            <svg viewBox="0 0 1024 1024"><path d="M512 64C264.6 64 64 264.6 64 512s200.6 448 448 448 448-200.6 448-448S759.4 64 512 64z m0 820c-205.4 0-372-166.6-372-372s166.6-372 372-372 372 166.6 372 372-166.6 372-372 372z" fill="currentColor"/><path d="M512 140c-205.4 0-372 166.6-372 372s166.6 372 372 372 372-166.6 372-372-166.6-372-372-372z m32 588c0 4.4-3.6 8-8 8h-48c-4.4 0-8-3.6-8-8V456c0-4.4 3.6-8 8-8h48c4.4 0 8 3.6 8 8v272z m-32-344a48.01 48.01 0 0 1 0-96 48.01 48.01 0 0 1 0 96z" fill="none"/><path d="M464 336a48 48 0 1 0 96 0 48 48 0 1 0-96 0z m72 112h-48c-4.4 0-8 3.6-8 8v272c0 4.4 3.6 8 8 8h48c4.4 0 8-3.6 8-8V456c0-4.4-3.6-8-8-8z" fill="currentColor"/></svg>
+            <span class="info-tooltip" role="tooltip">
+              <strong>Čemu služi kategorija?</strong>
+              Obrasci se na listi grupišu po kategoriji (npr. Kadrovski, Finansijski), pa se lakše pronalaze.
+              Možete izabrati postojeću kategoriju iz ponuđenih ili upisati novu. Polje je obavezno.
+            </span>
+          </span>
+        </span>
         <input type="text" list="form-categories" placeholder="npr. Kadrovski" [value]="newCategory()" (input)="newCategory.set($any($event.target).value)" />
         <datalist id="form-categories">
           @for (category of categories(); track category) {

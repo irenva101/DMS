@@ -215,3 +215,72 @@
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
+
+.with-info {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.info-icon {
+  position: relative;
+  display: inline-flex;
+  cursor: help;
+  outline: none;
+  color: var(--ink-faint);
+  transition: color 0.15s ease;
+}
+
+.info-icon svg {
+  --icon-size: 0.8em;
+  position: relative;
+  top: calc((var(--icon-size) - 1cap) / 2);
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+
+.page-title .info-icon svg { --icon-size: 0.65em; }
+.field .info-icon svg { --icon-size: 1em; }
+
+.info-icon:hover,
+.info-icon:focus {
+  color: var(--accent);
+}
+
+.info-tooltip {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: -12px;
+  z-index: 20;
+  width: 300px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 9px;
+  box-shadow: var(--shadow);
+  color: var(--ink-soft);
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: normal;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s;
+}
+
+.info-tooltip strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.info-icon:hover .info-tooltip,
+.info-icon:focus .info-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}

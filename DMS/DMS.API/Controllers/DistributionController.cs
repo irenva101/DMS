@@ -1,7 +1,7 @@
 using DMS.API.Controllers.Base;
 using DMS.Library.Constants;
 using DMS.Library.Services.Interfaces;
-using DMS.Library.Services.Models.Distribution.DataIn;
+using DMS.Library.Services.Models.Process.DataIn;
 using DMS.Library.Services.Models.Process.DataOut;
 using DMS.Shared.Commons;
 using DMS.Shared.Constants;
@@ -24,8 +24,8 @@ namespace DMS.API.Controllers
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> DistributionQuery(
-            QueryDistributionDataIn dataIn,
-            [FromServices] IValidator<QueryDistributionDataIn> validator)
+            QueryProcessByCustomerTypeDataIn dataIn,
+            [FromServices] IValidator<QueryProcessByCustomerTypeDataIn> validator)
         {
             var validationResult = await validator.ValidateAsync(dataIn);
             if (!validationResult.IsValid)
@@ -67,8 +67,8 @@ namespace DMS.API.Controllers
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
         public async Task<IActionResult> CreateDistribution(
-            [FromForm] CreateDistributionDataIn dataIn,
-            [FromServices] IValidator<CreateDistributionDataIn> validator)
+            [FromForm] CreateProcessByCustomerTypeDataIn dataIn,
+            [FromServices] IValidator<CreateProcessByCustomerTypeDataIn> validator)
         {
             var validationResult = await validator.ValidateAsync(dataIn);
             if (!validationResult.IsValid)

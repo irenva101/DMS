@@ -19,7 +19,10 @@ import { ProgressStep, StepProgress } from '../../shared/step-progress/step-prog
 // Same as FileRules.MaxFileSizeBytes on the backend
 const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
 
-// The same page shows business transactions and distribution cases; the route says which
+// Codes of the foreign tab of Distribucija Foseko and Banka
+const FOREIGN_CODE_PREFIXES = ['DIST-I-', 'BNK-I-'];
+
+// The same page shows business transactions, distribution cases and bank payments; the route says which
 const TEXTS = {
   transaction: {
     backLink: '/business-transactions',
@@ -54,6 +57,23 @@ const TEXTS = {
     reopenFailed: 'Slučaj nije ponovo otvoren. Pokušaj ponovo.',
     draftHint: 'Nov slučaj: čuva se tek kad dodaš prvi fajl.',
     leaveText: 'Nijedan fajl nije dodat, pa slučaj neće biti sačuvan.'
+  },
+  bank: {
+    backLink: '/bank',
+    backLabel: 'Sva plaćanja',
+    notFound: 'Plaćanje nije pronađeno.',
+    loadFailed: 'Plaćanje nije učitano. Proveri da li API radi pa osveži stranicu.',
+    completeButton: 'Završi plaćanje',
+    lockedBanner: 'Plaćanje je završeno i zaključano. Fajlovi se mogu preuzeti, ali ne i menjati.',
+    stepsLabel: 'Potrebni dokumenti',
+    completeTitle: 'Završiti plaćanje?',
+    completeText: 'Svi dokumenti su verifikovani. Posle završetka plaćanje se zaključava: fajlovi se ne mogu dodavati ni brisati dok se ponovo ne otvori.',
+    reopenTitle: 'Ponovo otvoriti plaćanje?',
+    reopenText: 'Plaćanje se otključava, pa se fajlovi ponovo mogu dodavati i brisati. Posle izmena treba ga ponovo završiti.',
+    completeFailed: 'Plaćanje nije završeno. Pokušaj ponovo.',
+    reopenFailed: 'Plaćanje nije ponovo otvoreno. Pokušaj ponovo.',
+    draftHint: 'Novo plaćanje: čuva se tek kad dodaš prvi fajl.',
+    leaveText: 'Nijedan fajl nije dodat, pa plaćanje neće biti sačuvano.'
   }
 };
 
@@ -88,9 +108,11 @@ export class BusinessTransactionDetail {
   protected readonly leaveConfirmOpen = signal(false);
 
   protected readonly texts = computed(() => TEXTS[this.kind() ?? 'transaction']);
-  // A foreign distribution case goes back to the foreign customers tab
+  // A foreign distribution case or bank payment goes back to the foreign tab
   protected readonly backQueryParams = computed(() =>
-    (this.draft() ? this.tip() === 'inostrani' : this.code()?.startsWith('DIST-I-')) ? { tip: 'inostrani' } : null
+    (this.draft() ? this.tip() === 'inostrani' : FOREIGN_CODE_PREFIXES.some((p) => this.code()?.startsWith(p)))
+      ? { tip: 'inostrani' }
+      : null
   );
 
   protected readonly transaction = signal<ProcessDetailsDataOut | null>(null);
@@ -157,11 +179,7 @@ export class BusinessTransactionDetail {
       return;
     }
 
-    const request =
-      this.kind() === 'distribution'
-        ? this.client.getDistributionTemplate(this.customerType())
-        : this.client.getBusinessTransactionTemplate();
-    request.subscribe({
+    this.templateRequest().subscribe({
       next: (steps) => {
         this.transaction.set(
           new ProcessDetailsDataOut({
@@ -188,27 +206,7 @@ export class BusinessTransactionDetail {
   private createWithFiles(step: StepDetailsDataOut, requirementId: string | undefined, files: File[]): void {
     const [first, ...rest] = files;
     const companyName = this.companyId() ? undefined : this.companyName();
-    const create: Observable<string> =
-      this.kind() === 'distribution'
-        ? this.client.createDistribution(
-            this.customerType(),
-            this.companyId(),
-            companyName,
-            this.countryCode(),
-            step.id,
-            requirementId,
-            toFileParameter(first)
-          )
-        : this.client.createBusinessTransaction(
-            this.companyId(),
-            companyName,
-            undefined,
-            step.id,
-            requirementId,
-            toFileParameter(first)
-          );
-
-    create.subscribe({
+    this.createRequest(companyName, step.id, requirementId, toFileParameter(first)).subscribe({
       next: (code) => {
         // Saved from here on, so leaving needs no confirmation
         this.canLeaveDraft = true;
@@ -235,6 +233,38 @@ export class BusinessTransactionDetail {
         this.actionError.set('Fajl nije sačuvan. Mora biti dozvoljenog tipa i manji od 50 MB.');
       }
     });
+  }
+
+  private templateRequest(): Observable<StepDetailsDataOut[]> {
+    switch (this.kind()) {
+      case 'distribution':
+        return this.client.getDistributionTemplate(this.customerType());
+      case 'bank':
+        return this.client.getBankPaymentTemplate(this.customerType());
+      default:
+        return this.client.getBusinessTransactionTemplate();
+    }
+  }
+
+  private createRequest(
+    companyName: string | undefined,
+    stepDefinitionId: string | undefined,
+    requirementId: string | undefined,
+    file: FileParameter
+  ): Observable<string> {
+    const companyId = this.companyId();
+    switch (this.kind()) {
+      case 'distribution':
+        return this.client.createDistribution(
+          this.customerType(), companyId, companyName, this.countryCode(), stepDefinitionId, requirementId, file
+        );
+      case 'bank':
+        return this.client.createBankPayment(
+          this.customerType(), companyId, companyName, this.countryCode(), stepDefinitionId, requirementId, file
+        );
+      default:
+        return this.client.createBusinessTransaction(companyId, companyName, undefined, stepDefinitionId, requirementId, file);
+    }
   }
 
   // Used by the route's canDeactivate

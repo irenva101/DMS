@@ -8,8 +8,13 @@ namespace DMS.Library.Constants
         public const string BusinessTransaction = "TRX";
         public const string DistributionDomestic = "DIST-D";
         public const string DistributionForeign = "DIST-I";
+        public const string BankDomestic = "BNK";
+        public const string BankForeign = "BNK-I";
 
         public static string ForDistribution(CustomerType customerType) =>
             customerType == CustomerType.Foreign ? DistributionForeign : DistributionDomestic;
+
+        public static string ForBank(CustomerType customerType) =>
+            customerType == CustomerType.Foreign ? BankForeign : BankDomestic;
     }
 }

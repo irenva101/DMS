@@ -1,12 +1,12 @@
-using DMS.Library.Services.Models.Distribution.DataIn;
+using DMS.Library.Services.Models.Process.DataIn;
 using DMS.Shared.Constants;
 using FluentValidation;
 
 namespace DMS.Library.Services.Validators
 {
-    public class CreateDistributionDataInValidator : AbstractValidator<CreateDistributionDataIn>
+    public class CreateProcessByCustomerTypeDataInValidator : AbstractValidator<CreateProcessByCustomerTypeDataIn>
     {
-        public CreateDistributionDataInValidator()
+        public CreateProcessByCustomerTypeDataInValidator()
         {
             Include(new CreateProcessDataInValidator());
             RuleFor(x => x.CustomerType).IsInEnum();

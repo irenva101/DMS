@@ -16,6 +16,34 @@ export const API_BASE_URL = new InjectionToken<string>('API_BASE_URL');
 
 export interface IClient {
     /**
+     * One page of bank payments of the given type, newest first, filtered by search, status and company.
+     * @param body (optional) 
+     * @return OK
+     */
+    bankPaymentQuery(body: QueryProcessByCustomerTypeDataIn | undefined): Observable<ProcessDataOutPaginationDataOut>;
+    /**
+     * Number of bank payments of the given type per status.
+     * @return OK
+     */
+    getBankPaymentStatistics(customerType: CustomerType): Observable<ProcessStatisticsDataOut>;
+    /**
+     * Steps of the payment type's template, for a new payment that is not saved yet.
+     * @return OK
+     */
+    getBankPaymentTemplate(customerType: CustomerType): Observable<StepDetailsDataOut[]>;
+    /**
+     * Creates a bank payment with all steps of the template, together with its first file, so it is never saved empty. Returns its code (BNK-2026-0001, ...).
+     * @param customerType (optional) 
+     * @param companyId (optional) 
+     * @param companyName (optional) 
+     * @param countryCode (optional) 
+     * @param stepDefinitionId (optional) 
+     * @param requirementId (optional) 
+     * @param file (optional) 
+     * @return OK
+     */
+    createBankPayment(customerType: CustomerType | undefined, companyId: string | null | undefined, companyName: string | null | undefined, countryCode: string | null | undefined, stepDefinitionId: string | undefined, requirementId: string | null | undefined, file: FileParameter | undefined): Observable<string>;
+    /**
      * One page of business transactions, newest first, filtered by search and status.
      * @param body (optional) 
      * @return OK
@@ -81,7 +109,7 @@ export interface IClient {
      * @param body (optional) 
      * @return OK
      */
-    distributionQuery(body: QueryDistributionDataIn | undefined): Observable<ProcessDataOutPaginationDataOut>;
+    distributionQuery(body: QueryProcessByCustomerTypeDataIn | undefined): Observable<ProcessDataOutPaginationDataOut>;
     /**
      * Number of distribution cases of the given customer type per status.
      * @return OK
@@ -194,6 +222,316 @@ export class Client implements IClient {
     constructor(@Inject(HttpClient) http: HttpClient, @Optional() @Inject(API_BASE_URL) baseUrl?: string) {
         this.http = http;
         this.baseUrl = baseUrl ?? "";
+    }
+
+    /**
+     * One page of bank payments of the given type, newest first, filtered by search, status and company.
+     * @param body (optional) 
+     * @return OK
+     */
+    bankPaymentQuery(body: QueryProcessByCustomerTypeDataIn | undefined): Observable<ProcessDataOutPaginationDataOut> {
+        let url_ = this.baseUrl + "/api/Bank/bankPaymentQuery";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_ : any = {
+            body: content_,
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processBankPaymentQuery(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processBankPaymentQuery(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<ProcessDataOutPaginationDataOut>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<ProcessDataOutPaginationDataOut>;
+        }));
+    }
+
+    protected processBankPaymentQuery(response: HttpResponseBase): Observable<ProcessDataOutPaginationDataOut> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = ProcessDataOutPaginationDataOut.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = ProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Number of bank payments of the given type per status.
+     * @return OK
+     */
+    getBankPaymentStatistics(customerType: CustomerType): Observable<ProcessStatisticsDataOut> {
+        let url_ = this.baseUrl + "/api/Bank/getBankPaymentStatistics/{customerType}";
+        if (customerType === undefined || customerType === null)
+            throw new globalThis.Error("The parameter 'customerType' must be defined.");
+        url_ = url_.replace("{customerType}", encodeURIComponent("" + customerType));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetBankPaymentStatistics(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetBankPaymentStatistics(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<ProcessStatisticsDataOut>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<ProcessStatisticsDataOut>;
+        }));
+    }
+
+    protected processGetBankPaymentStatistics(response: HttpResponseBase): Observable<ProcessStatisticsDataOut> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = ProcessStatisticsDataOut.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Steps of the payment type's template, for a new payment that is not saved yet.
+     * @return OK
+     */
+    getBankPaymentTemplate(customerType: CustomerType): Observable<StepDetailsDataOut[]> {
+        let url_ = this.baseUrl + "/api/Bank/getBankPaymentTemplate/{customerType}";
+        if (customerType === undefined || customerType === null)
+            throw new globalThis.Error("The parameter 'customerType' must be defined.");
+        url_ = url_.replace("{customerType}", encodeURIComponent("" + customerType));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetBankPaymentTemplate(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetBankPaymentTemplate(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<StepDetailsDataOut[]>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<StepDetailsDataOut[]>;
+        }));
+    }
+
+    protected processGetBankPaymentTemplate(response: HttpResponseBase): Observable<StepDetailsDataOut[]> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            if (Array.isArray(resultData200)) {
+                result200 = [] as any;
+                for (let item of resultData200)
+                    result200!.push(StepDetailsDataOut.fromJS(item));
+            }
+            else {
+                result200 = null as any;
+            }
+            return _observableOf(result200);
+            }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Creates a bank payment with all steps of the template, together with its first file, so it is never saved empty. Returns its code (BNK-2026-0001, ...).
+     * @param customerType (optional) 
+     * @param companyId (optional) 
+     * @param companyName (optional) 
+     * @param countryCode (optional) 
+     * @param stepDefinitionId (optional) 
+     * @param requirementId (optional) 
+     * @param file (optional) 
+     * @return OK
+     */
+    createBankPayment(customerType: CustomerType | undefined, companyId: string | null | undefined, companyName: string | null | undefined, countryCode: string | null | undefined, stepDefinitionId: string | undefined, requirementId: string | null | undefined, file: FileParameter | undefined): Observable<string> {
+        let url_ = this.baseUrl + "/api/Bank/createBankPayment";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = new FormData();
+        if (customerType === null || customerType === undefined)
+            throw new globalThis.Error("The parameter 'customerType' cannot be null.");
+        else
+            content_.append("CustomerType", customerType.toString());
+        if (companyId !== null && companyId !== undefined)
+            content_.append("CompanyId", companyId.toString());
+        if (companyName !== null && companyName !== undefined)
+            content_.append("CompanyName", companyName.toString());
+        if (countryCode !== null && countryCode !== undefined)
+            content_.append("CountryCode", countryCode.toString());
+        if (stepDefinitionId === null || stepDefinitionId === undefined)
+            throw new globalThis.Error("The parameter 'stepDefinitionId' cannot be null.");
+        else
+            content_.append("StepDefinitionId", stepDefinitionId.toString());
+        if (requirementId !== null && requirementId !== undefined)
+            content_.append("RequirementId", requirementId.toString());
+        if (file === null || file === undefined)
+            throw new globalThis.Error("The parameter 'file' cannot be null.");
+        else
+            content_.append("File", file.data, file.fileName ? file.fileName : "File");
+
+        let options_ : any = {
+            body: content_,
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processCreateBankPayment(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processCreateBankPayment(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<string>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<string>;
+        }));
+    }
+
+    protected processCreateBankPayment(response: HttpResponseBase): Observable<string> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+                result200 = resultData200 !== undefined ? resultData200 : null as any;
+    
+            return _observableOf(result200);
+            }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = ProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
     }
 
     /**
@@ -873,7 +1211,7 @@ export class Client implements IClient {
      * @param body (optional) 
      * @return OK
      */
-    distributionQuery(body: QueryDistributionDataIn | undefined): Observable<ProcessDataOutPaginationDataOut> {
+    distributionQuery(body: QueryProcessByCustomerTypeDataIn | undefined): Observable<ProcessDataOutPaginationDataOut> {
         let url_ = this.baseUrl + "/api/Distribution/distributionQuery";
         url_ = url_.replace(/[?&]$/, "");
 
@@ -2808,61 +3146,6 @@ export interface IQueryContractDataIn {
     companyId?: string | undefined;
 }
 
-export class QueryDistributionDataIn implements IQueryDistributionDataIn {
-    pageInfo!: PageInfo;
-    search?: string | undefined;
-    status?: ProcessStatus;
-    companyId?: string | undefined;
-    customerType!: CustomerType;
-
-    constructor(data?: IQueryDistributionDataIn) {
-        if (data) {
-            for (var property in data) {
-                if (data.hasOwnProperty(property))
-                    (this as any)[property] = (data as any)[property];
-            }
-        }
-        if (!data) {
-            this.pageInfo = new PageInfo();
-        }
-    }
-
-    init(_data?: any) {
-        if (_data) {
-            this.pageInfo = _data["pageInfo"] ? PageInfo.fromJS(_data["pageInfo"]) : new PageInfo();
-            this.search = _data["search"];
-            this.status = _data["status"];
-            this.companyId = _data["companyId"];
-            this.customerType = _data["customerType"];
-        }
-    }
-
-    static fromJS(data: any): QueryDistributionDataIn {
-        data = typeof data === 'object' ? data : {};
-        let result = new QueryDistributionDataIn();
-        result.init(data);
-        return result;
-    }
-
-    toJSON(data?: any) {
-        data = typeof data === 'object' ? data : {};
-        data["pageInfo"] = this.pageInfo ? this.pageInfo.toJSON() : undefined as any;
-        data["search"] = this.search;
-        data["status"] = this.status;
-        data["companyId"] = this.companyId;
-        data["customerType"] = this.customerType;
-        return data;
-    }
-}
-
-export interface IQueryDistributionDataIn {
-    pageInfo: PageInfo;
-    search?: string | undefined;
-    status?: ProcessStatus;
-    companyId?: string | undefined;
-    customerType: CustomerType;
-}
-
 export class QueryFormDataOut implements IQueryFormDataOut {
     count!: number;
     data!: FormTemplateDataOut[] | undefined;
@@ -2909,6 +3192,61 @@ export class QueryFormDataOut implements IQueryFormDataOut {
 export interface IQueryFormDataOut {
     count: number;
     data: FormTemplateDataOut[] | undefined;
+}
+
+export class QueryProcessByCustomerTypeDataIn implements IQueryProcessByCustomerTypeDataIn {
+    pageInfo!: PageInfo;
+    search?: string | undefined;
+    status?: ProcessStatus;
+    companyId?: string | undefined;
+    customerType!: CustomerType;
+
+    constructor(data?: IQueryProcessByCustomerTypeDataIn) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+        if (!data) {
+            this.pageInfo = new PageInfo();
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.pageInfo = _data["pageInfo"] ? PageInfo.fromJS(_data["pageInfo"]) : new PageInfo();
+            this.search = _data["search"];
+            this.status = _data["status"];
+            this.companyId = _data["companyId"];
+            this.customerType = _data["customerType"];
+        }
+    }
+
+    static fromJS(data: any): QueryProcessByCustomerTypeDataIn {
+        data = typeof data === 'object' ? data : {};
+        let result = new QueryProcessByCustomerTypeDataIn();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["pageInfo"] = this.pageInfo ? this.pageInfo.toJSON() : undefined as any;
+        data["search"] = this.search;
+        data["status"] = this.status;
+        data["companyId"] = this.companyId;
+        data["customerType"] = this.customerType;
+        return data;
+    }
+}
+
+export interface IQueryProcessByCustomerTypeDataIn {
+    pageInfo: PageInfo;
+    search?: string | undefined;
+    status?: ProcessStatus;
+    companyId?: string | undefined;
+    customerType: CustomerType;
 }
 
 export class QueryProcessDataIn implements IQueryProcessDataIn {

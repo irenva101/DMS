@@ -42,12 +42,19 @@ namespace DMS.Library.Constants.Seeds
                 new("Isporuka", "JCI", "Potvrda o kvalitetu", "Račun", "CMR", "Izjava o poreklu na računu"),
                 new("Otpremnica", "Otpremnica")]),
 
-            // Bank payments are a flat document list in the UI, so a single step
+            // Bank payments: every document is its own step, so progress and verification go per document
             new("BNK", "Plaćanje: domaće", ProcessModule.Bank,
-                new StepSeed("Dokumentacija", "JCI", "Faktura", "Nalog 70", "Izvod iz banke")),
+                new("JCI", "JCI"),
+                new("Faktura", "Faktura"),
+                new("Nalog 70", "Nalog 70"),
+                new("Izvod iz banke", "Izvod iz banke")),
 
             new("BNK-I", "Plaćanje: inostrano", ProcessModule.Bank,
-                new StepSeed("Dokumentacija", "Zahtev za kupovinu deviza", "JCI", "Faktura", "Nalog 70", "Izvod iz banke")),
+                new("Zahtev za kupovinu deviza", "Zahtev za kupovinu deviza"),
+                new("JCI", "JCI"),
+                new("Faktura", "Faktura"),
+                new("Nalog 70", "Nalog 70"),
+                new("Izvod iz banke", "Izvod iz banke")),
 
             new("MNC", "Tok menice", ProcessModule.BillOfExchange,
                 new("Zahtev za kupovinu deviza", "Zahtev za kupovinu deviza"),

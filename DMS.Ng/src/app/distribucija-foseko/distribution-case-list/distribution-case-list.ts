@@ -9,7 +9,7 @@ import {
   ProcessDataOut,
   ProcessStatisticsDataOut,
   ProcessStatus,
-  QueryDistributionDataIn
+  QueryProcessByCustomerTypeDataIn
 } from '../../api/api-reference';
 import { StatusDot } from '../../business-transactions/status-dot/status-dot';
 import { statusFlag, toStepStatus } from '../../business-transactions/business-transaction.model';
@@ -130,7 +130,7 @@ export class DistributionCaseList {
 
   private load(): void {
     const search = this.searchTerm().trim();
-    const dataIn = new QueryDistributionDataIn({
+    const dataIn = new QueryProcessByCustomerTypeDataIn({
       pageInfo: new PageInfo({ page: this.page(), pageSize: this.pageSize() }),
       search: search || undefined,
       status: this.statusFilter() || undefined,

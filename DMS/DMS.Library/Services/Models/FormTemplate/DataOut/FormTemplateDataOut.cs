@@ -10,6 +10,7 @@ namespace DMS.Library.Services.Models.FormTemplate.DataOut
         // For api/documents/{id}/download
         public Guid DocumentId { get; set; }
         public string FileName { get; set; }
+        public DateTime? LastUpdateTime { get; set; }
 
         public FormTemplateDataOut()
         {
@@ -26,6 +27,7 @@ namespace DMS.Library.Services.Models.FormTemplate.DataOut
             Category = x.Category;
             DocumentId = document.DmsId;
             FileName = document.OriginalFileName;
+            LastUpdateTime = x.LastUpdateTime;
         }
     }
 }

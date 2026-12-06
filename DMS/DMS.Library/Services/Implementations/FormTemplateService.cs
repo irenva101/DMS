@@ -7,25 +7,52 @@ using DMS.Library.Services.Interfaces;
 using DMS.Library.Services.Models.FormTemplate.DataIn;
 using DMS.Library.Services.Models.FormTemplate.DataOut;
 using DMS.Shared.Commons;
-using DMS.Shared.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace DMS.Library.Services.Implementations
 {
-    public class FormTemplateService(IUnitOfWork _unitOfWork, IFileStorage _fileStorage) : IFormTemplateService
+    public class FormTemplateService(IUnitOfWork _unitOfWork, IFileStorage _fileStorage, ILogger<FormTemplateService> _logger) : IFormTemplateService
     {
-        public async Task<Result<List<FormTemplateDataOut>, ResponseError>> GetAll()
+        public async Task<Result<QueryFormDataOut, ResponseError>> Query(QueryFormDataIn dataIn)
         {
-            var forms = await _unitOfWork.GetFormTemplateRepository().FindAsync(
-                filter: f => !f.IsDeleted,
-                include: q => q.Include(f => f.Documents.Where(d => !d.IsDeleted)),
-                orderBy: q => q.OrderBy(f => f.Category).ThenBy(f => f.Name),
-                options: new RepositoryOptions(AsNoTracking: true));
+            try
+            {
+                if (dataIn.Page < 1 || dataIn.PageSize < 1)
+                    return new ResponseError(ResponseErrorCode.BadRequest, "Page and page size must be at least 1.");
 
-            if (forms.IsFailure)
-                return forms.Error;
+                var formsFromDb = await _unitOfWork.GetFormTemplateRepository().Query(dataIn);
+                if (formsFromDb.IsFailure)
+                    return formsFromDb.Error;
 
-            return forms.Value.Select(f => new FormTemplateDataOut(f)).ToList();
+                return new QueryFormDataOut
+                {
+                    Count = formsFromDb.Value.Count,
+                    Data = formsFromDb.Value.Data.Select(x => new FormTemplateDataOut(x)).ToList(),
+                };
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error: {ExceptionMessage}", ex.Message);
+                return new ResponseError(ResponseErrorCode.Exception, "An error occurred.");
+            }
+        }
+
+        public async Task<Result<List<string>, ResponseError>> GetCategories()
+        {
+            try
+            {
+                var categoriesFromDb = await _unitOfWork.GetFormTemplateRepository().GetCategories();
+                if (categoriesFromDb.IsFailure)
+                    return categoriesFromDb.Error;
+
+                return categoriesFromDb.Value;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error: {ExceptionMessage}", ex.Message);
+                return new ResponseError(ResponseErrorCode.Exception, "An error occurred.");
+            }
         }
 
         public async Task<Result<FormTemplateDataOut, ResponseError>> Create(CreateFormTemplateDataIn dataIn)
@@ -57,6 +84,8 @@ namespace DMS.Library.Services.Implementations
                     Code = code,
                     Name = name,
                     Category = dataIn.Category.Trim(),
+                    // Not set by the repository on add; the list sorts by it
+                    LastUpdateTime = DateTime.UtcNow,
                     Documents =
                     [
                         new DocumentEntity

@@ -146,6 +146,11 @@ main {
   margin: 0 auto;
 }
 
+// The forms table uses the full width of the content area
+.content-inner:has(app-form-list) {
+  max-width: none;
+}
+
 @media (max-width: 760px) {
   .app-shell { flex-direction: column; }
   .sidebar { flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--line); }

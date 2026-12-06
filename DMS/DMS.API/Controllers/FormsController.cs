@@ -13,13 +13,23 @@ namespace DMS.API.Controllers
     public class FormsController(IFormTemplateService _formTemplateService) : BaseController
     {
         /// <summary>
-        /// All form templates, sorted by category and name.
+        /// One page of form templates, filtered by name and category, sorted by last update time.
         /// </summary>
         [HttpGet]
-        [ProducesResponseType(typeof(List<FormTemplateDataOut>), StatusCodes.Status200OK)]
-        public async Task<IActionResult> GetAll()
+        [ProducesResponseType(typeof(QueryFormDataOut), StatusCodes.Status200OK)]
+        public async Task<IActionResult> Query([FromQuery] QueryFormDataIn dataIn)
         {
-            return HandleResult(await _formTemplateService.GetAll());
+            return HandleResult(await _formTemplateService.Query(dataIn));
+        }
+
+        /// <summary>
+        /// Distinct categories of existing form templates, sorted by name.
+        /// </summary>
+        [HttpGet("categories")]
+        [ProducesResponseType(typeof(List<string>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetCategories()
+        {
+            return HandleResult(await _formTemplateService.GetCategories());
         }
 
         /// <summary>

@@ -7,7 +7,8 @@ namespace DMS.Library.Services.Interfaces
 {
     public interface IFormTemplateService
     {
-        Task<Result<List<FormTemplateDataOut>, ResponseError>> GetAll();
+        Task<Result<QueryFormDataOut, ResponseError>> Query(QueryFormDataIn dataIn);
+        Task<Result<List<string>, ResponseError>> GetCategories();
         Task<Result<FormTemplateDataOut, ResponseError>> Create(CreateFormTemplateDataIn dataIn);
         Task<Result<bool, ResponseError>> Delete(string code);
     }

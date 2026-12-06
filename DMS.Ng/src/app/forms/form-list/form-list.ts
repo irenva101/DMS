@@ -1,16 +1,16 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { ApiException, Client, FormTemplateDataOut } from '../../api/api-reference';
-import { Pager } from '../../shared/pager/pager';
-import { paginate } from '../../shared/pager/paginate';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Subscription } from 'rxjs';
+import { ApiException, Client, FormTemplateDataOut, SortingType } from '../../api/api-reference';
 
-const PAGE_SIZE = 7;
+const PAGE_SIZES = [10, 25, 50];
+const SEARCH_DELAY_MS = 2000;
 // Same as FileRules.MaxFileSizeBytes on the backend
 const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
 const FILE_TOO_LARGE = 'Fajl je prevelik. Najveća dozvoljena veličina je 50 MB.';
 
 @Component({
   selector: 'app-form-list',
-  imports: [Pager],
+  host: { '(document:keydown.escape)': 'cancelDelete()' },
   templateUrl: './form-list.html',
   styleUrl: './form-list.scss'
 })
@@ -18,62 +18,113 @@ export class FormList {
   private readonly client = inject(Client);
 
   protected readonly forms = signal<FormTemplateDataOut[]>([]);
+  protected readonly totalCount = signal(0);
   protected readonly loadFailed = signal(false);
   protected readonly searchTerm = signal('');
+  // The search the shown list was loaded with; searchTerm runs ahead of it while typing
+  protected readonly appliedSearch = signal('');
   protected readonly page = signal(1);
+  protected readonly pageSizes = PAGE_SIZES;
+  protected readonly pageSize = signal(PAGE_SIZES[0]);
+  protected readonly categoryFilter = signal('');
+  protected readonly sorting = signal(SortingType.Descending);
+  protected readonly SortingType = SortingType;
+
+  private searchTimer?: ReturnType<typeof setTimeout>;
+  private loadSub?: Subscription;
 
   protected readonly adding = signal(false);
   protected readonly saving = signal(false);
   protected readonly saveError = signal<string | null>(null);
   protected readonly newName = signal('');
   protected readonly newCategory = signal('');
+  protected readonly categoryMenuOpen = signal(false);
   protected readonly newFile = signal<File | null>(null);
   protected readonly dragOver = signal(false);
+
+  protected readonly formToDelete = signal<FormTemplateDataOut | null>(null);
+  protected readonly deleting = signal(false);
+  protected readonly deleteError = signal(false);
 
   // Same list as FileRules.AllowedExtensions on the backend
   protected readonly acceptedFiles =
     '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.csv,.txt,.xml,.png,.jpg,.jpeg,.gif,.bmp,.tif,.tiff,.zip,.rar,.7z,.msg,.eml';
 
-  protected readonly categories = computed(() => [...new Set(this.forms().map((f) => f.category ?? ''))]);
+  protected readonly categories = signal<string[]>([]);
 
-  protected readonly filteredForms = computed(() => {
-    const term = this.searchTerm().trim().toLowerCase();
-    if (!term) return this.forms();
-    return this.forms().filter((f) => (f.name ?? '').toLowerCase().includes(term));
+  protected readonly filteredCategories = computed(() => {
+    const term = this.newCategory().trim().toLowerCase();
+    return this.categories().filter((c) => c.toLowerCase().includes(term));
   });
 
-  protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.filteredForms().length / PAGE_SIZE)));
-
-  protected readonly pagedForms = computed(() => paginate(this.filteredForms(), this.page(), PAGE_SIZE));
-
-  protected readonly groupedForms = computed(() => {
-    const groups = new Map<string, FormTemplateDataOut[]>();
-    for (const form of this.pagedForms()) {
-      const category = form.category ?? '';
-      const items = groups.get(category) ?? [];
-      items.push(form);
-      groups.set(category, items);
-    }
-    return Array.from(groups.entries()).map(([category, items]) => ({ category, items }));
+  // Typed text that is not an existing category can be added as a new one
+  protected readonly newCategoryCandidate = computed(() => {
+    const typed = this.newCategory().trim();
+    if (!typed || this.categories().some((c) => c.toLowerCase() === typed.toLowerCase())) return null;
+    return typed;
   });
+
+  protected readonly totalPages = computed(() => Math.max(1, Math.ceil(this.totalCount() / this.pageSize())));
 
   constructor() {
     this.load();
+    this.loadCategories();
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.searchTimer));
   }
 
   private load(): void {
-    this.client.formsAll().subscribe({
-      next: (forms) => {
-        this.forms.set(forms);
-        this.loadFailed.set(false);
-      },
-      error: () => this.loadFailed.set(true)
-    });
+    const search = this.searchTerm().trim();
+    // A newer request replaces an older one still in flight, so a slow old response can't overwrite it
+    this.loadSub?.unsubscribe();
+    this.loadSub = this.client
+      .formsGET(this.page(), this.pageSize(), search || undefined, this.categoryFilter() || undefined, this.sorting())
+      .subscribe({
+        next: (result) => {
+          // The last form on a page was deleted; show the page before it
+          if (!result.data?.length && this.page() > 1) {
+            this.page.update((p) => p - 1);
+            this.load();
+            return;
+          }
+          this.forms.set(result.data ?? []);
+          this.totalCount.set(result.count);
+          this.appliedSearch.set(search);
+          this.loadFailed.set(false);
+        },
+        error: () => this.loadFailed.set(true)
+      });
   }
 
   protected onSearch(value: string): void {
     this.searchTerm.set(value);
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.applyFilters(), SEARCH_DELAY_MS);
+  }
+
+  protected onCategoryFilter(category: string): void {
+    this.categoryFilter.set(category);
+    this.applyFilters();
+  }
+
+  protected onSortingChange(sorting: SortingType): void {
+    this.sorting.set(sorting);
+    this.applyFilters();
+  }
+
+  protected onPageSizeChange(pageSize: number): void {
+    this.pageSize.set(pageSize);
+    this.applyFilters();
+  }
+
+  protected applyFilters(): void {
+    clearTimeout(this.searchTimer);
     this.page.set(1);
+    this.load();
+  }
+
+  protected onPageChange(page: number): void {
+    this.page.set(page);
+    this.load();
   }
 
   protected openAdd(): void {
@@ -82,6 +133,19 @@ export class FormList {
     this.newFile.set(null);
     this.saveError.set(null);
     this.adding.set(true);
+    this.loadCategories();
+  }
+
+  private loadCategories(): void {
+    this.client.categories().subscribe({
+      next: (categories) => this.categories.set(categories),
+      error: () => this.categories.set([])
+    });
+  }
+
+  protected pickCategory(category: string): void {
+    this.newCategory.set(category);
+    this.categoryMenuOpen.set(false);
   }
 
   protected onDrop(event: DragEvent): void {
@@ -120,6 +184,7 @@ export class FormList {
         this.saving.set(false);
         this.adding.set(false);
         this.load();
+        this.loadCategories();
       },
       error: (error: unknown) => {
         this.saving.set(false);
@@ -134,11 +199,30 @@ export class FormList {
   }
 
   protected remove(form: FormTemplateDataOut): void {
-    if (!confirm(`Obrisati obrazac „${form.name}“?`)) return;
+    this.deleteError.set(false);
+    this.formToDelete.set(form);
+  }
 
+  protected cancelDelete(): void {
+    if (!this.deleting()) this.formToDelete.set(null);
+  }
+
+  protected confirmDelete(): void {
+    const form = this.formToDelete();
+    if (!form) return;
+
+    this.deleting.set(true);
+    this.deleteError.set(false);
     this.client.formsDELETE(form.code!).subscribe({
-      next: () => this.load(),
-      error: () => alert('Obrazac nije obrisan. Pokušaj ponovo.')
+      next: () => {
+        this.deleting.set(false);
+        this.formToDelete.set(null);
+        this.load();
+      },
+      error: () => {
+        this.deleting.set(false);
+        this.deleteError.set(true);
+      }
     });
   }
 

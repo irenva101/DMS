@@ -41,12 +41,43 @@
             </span>
           </span>
         </span>
-        <input type="text" list="form-categories" placeholder="npr. Kadrovski" [value]="newCategory()" (input)="newCategory.set($any($event.target).value)" />
-        <datalist id="form-categories">
-          @for (category of categories(); track category) {
-            <option [value]="category"></option>
+        <div class="combo">
+          <input
+            type="text"
+            placeholder="Izaberi ili upiši novu"
+            autocomplete="off"
+            [value]="newCategory()"
+            (input)="newCategory.set($any($event.target).value); categoryMenuOpen.set(true)"
+            (focus)="categoryMenuOpen.set(true)"
+            (blur)="categoryMenuOpen.set(false)"
+            (keydown.escape)="categoryMenuOpen.set(false)"
+          />
+          <svg class="combo-chevron" [class.open]="categoryMenuOpen()" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 5 5 5-5"/></svg>
+          @if (categoryMenuOpen()) {
+            <div class="combo-menu" role="listbox">
+              @for (category of filteredCategories(); track category) {
+                <button
+                  type="button"
+                  class="combo-option"
+                  role="option"
+                  [class.selected]="category === newCategory()"
+                  (mousedown)="$event.preventDefault()"
+                  (click)="pickCategory(category)"
+                >
+                  {{ category }}
+                </button>
+              }
+              @if (newCategoryCandidate(); as candidate) {
+                <button type="button" class="combo-option combo-add" (mousedown)="$event.preventDefault()" (click)="pickCategory(candidate)">
+                  <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>
+                  Dodaj novu kategoriju „{{ candidate }}“
+                </button>
+              } @else if (filteredCategories().length === 0) {
+                <div class="combo-empty">Još nema kategorija. Upiši naziv nove.</div>
+              }
+            </div>
           }
-        </datalist>
+        </div>
       </label>
     </div>
     <div class="field file-field">
@@ -96,42 +127,117 @@
   </div>
 }
 
-<div class="search-bar">
-  <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6"/><path d="M17 17l-4.5-4.5"/></svg>
-  <input
-    type="text"
-    placeholder="Pretraži obrazac..."
-    [value]="searchTerm()"
-    (input)="onSearch($any($event.target).value)"
-  />
+<div class="toolbar">
+  <div class="search-bar">
+    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6"/><path d="M17 17l-4.5-4.5"/></svg>
+    <input
+      type="text"
+      placeholder="Pretraži po imenu obrasca..."
+      [value]="searchTerm()"
+      (input)="onSearch($any($event.target).value)"
+      (keydown.enter)="applyFilters()"
+    />
+  </div>
+  <select class="filter-select" aria-label="Kategorija" (change)="onCategoryFilter($any($event.target).value)">
+    <option value="" [selected]="!categoryFilter()">Sve kategorije</option>
+    @for (category of categories(); track category) {
+      <option [value]="category" [selected]="category === categoryFilter()">{{ category }}</option>
+    }
+  </select>
+  <select class="filter-select" aria-label="Sortiranje" (change)="onSortingChange($any($event.target).value)">
+    <option [value]="SortingType.Descending" [selected]="sorting() === SortingType.Descending">Najnovije prvo</option>
+    <option [value]="SortingType.Ascending" [selected]="sorting() === SortingType.Ascending">Najstarije prvo</option>
+  </select>
+  <select class="filter-select page-size-select toolbar-push" aria-label="Broj redova po strani" (change)="onPageSizeChange(+$any($event.target).value)">
+    @for (size of pageSizes; track size) {
+      <option [value]="size" [selected]="size === pageSize()">{{ size }} po strani</option>
+    }
+  </select>
 </div>
 
 @if (loadFailed()) {
   <p class="add-error">Obrasci nisu učitani. Proveri da li API radi pa osveži stranicu.</p>
 }
 
-@for (group of groupedForms(); track group.category) {
-  <div class="section-label form-group-label">{{ group.category }}</div>
-  <div class="form-list">
-    @for (form of group.items; track form.code) {
-      <div class="form-card">
-        <div class="form-name">{{ form.name }}</div>
-        <button class="download-btn" type="button" (click)="download(form)">
-          <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9M6.5 9l3.5 3.5L13.5 9"/><path d="M4 14v1.5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>
-          Preuzmi
-        </button>
-        <button class="delete-btn" type="button" title="Obriši obrazac" (click)="remove(form)">
-          <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>
+<div class="table-card">
+  <div class="table-wrap">
+    <table class="forms-table">
+      <thead>
+        <tr>
+          <th>Naziv</th>
+          <th>Kategorija</th>
+          <th class="col-actions">Akcije</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (form of forms(); track form.code) {
+          <tr>
+            <td class="cell-name">{{ form.name }}</td>
+            <td><span class="category-pill">{{ form.category }}</span></td>
+            <td>
+              <div class="row-actions">
+                <button class="download-btn" type="button" (click)="download(form)">
+                  <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3v9M6.5 9l3.5 3.5L13.5 9"/><path d="M4 14v1.5A1.5 1.5 0 0 0 5.5 17h9a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>
+                  Preuzmi
+                </button>
+                <button class="delete-btn" type="button" title="Obriši obrazac" (click)="remove(form)">
+                  <svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>
+                </button>
+              </div>
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="3" class="empty-cell">
+              @if (appliedSearch() || categoryFilter()) {
+                Nema obrazaca koji odgovaraju izabranim filterima.
+              } @else if (!loadFailed()) {
+                Još nema obrazaca. Dodaj prvi preko dugmeta „Novi obrazac“.
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="table-footer">
+    <span class="table-total">Ukupno: {{ totalCount() }}</span>
+    <div class="table-pager">
+      <button type="button" (click)="onPageChange(page() - 1)" [disabled]="page() === 1" aria-label="Prethodna strana">
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4.5 6 10.5l6.5 6"/></svg>
+      </button>
+      <span class="table-pager-status">Strana {{ page() }} od {{ totalPages() }}</span>
+      <button type="button" (click)="onPageChange(page() + 1)" [disabled]="page() === totalPages()" aria-label="Sledeća strana">
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4.5l6.5 6-6.5 6"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+@if (formToDelete(); as form) {
+  <div class="modal-backdrop" (click)="cancelDelete()">
+    <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" (click)="$event.stopPropagation()">
+      <div class="modal-icon">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10"/></svg>
+      </div>
+      <h2 id="delete-title" class="modal-title">Obrisati obrazac?</h2>
+      <p class="modal-text">
+        Obrazac <strong>„{{ form.name }}“</strong> biće obrisan i više neće moći da se preuzme.
+      </p>
+      @if (deleteError()) {
+        <p class="add-error">Obrazac nije obrisan. Pokušaj ponovo.</p>
+      }
+      <div class="modal-actions">
+        <button class="download-btn" type="button" [disabled]="deleting()" (click)="cancelDelete()">Otkaži</button>
+        <button class="btn-danger" type="button" [disabled]="deleting()" (click)="confirmDelete()">
+          @if (deleting()) {
+            <span class="spinner" aria-hidden="true"></span>
+            Brisanje...
+          } @else {
+            Obriši
+          }
         </button>
       </div>
-    }
+    </div>
   </div>
-} @empty {
-  @if (searchTerm()) {
-    <p class="page-sub">Nema obrasca koji odgovara pretrazi "{{ searchTerm() }}".</p>
-  } @else if (!loadFailed()) {
-    <p class="page-sub">Još nema obrazaca. Dodaj prvi preko dugmeta „Novi obrazac“.</p>
-  }
 }
-
-<app-pager [page]="page()" [totalPages]="totalPages()" (pageChange)="page.set($event)" />

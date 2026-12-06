@@ -21,10 +21,15 @@ export interface IClient {
      */
     download(id: string): Observable<FileResponse>;
     /**
-     * All form templates, sorted by category and name.
+     * One page of form templates, filtered by name and category, sorted by last update time.
+     * @param page (optional) 
+     * @param pageSize (optional) 
+     * @param search (optional) 
+     * @param category (optional) 
+     * @param sorting (optional) 
      * @return OK
      */
-    formsAll(): Observable<FormTemplateDataOut[]>;
+    formsGET(page: number | undefined, pageSize: number | undefined, search: string | undefined, category: string | undefined, sorting: SortingType | undefined): Observable<QueryFormDataOut>;
     /**
      * Adds a form template with its file. The code (OBR-001, ...) is generated.
      * @param name (optional) 
@@ -33,6 +38,11 @@ export interface IClient {
      * @return OK
      */
     formsPOST(name: string | undefined, category: string | undefined, file: FileParameter | undefined): Observable<FormTemplateDataOut>;
+    /**
+     * Distinct categories of existing form templates, sorted by name.
+     * @return OK
+     */
+    categories(): Observable<string[]>;
     /**
      * Deletes a form template. The file stays on disk.
      * @return OK
@@ -119,11 +129,36 @@ export class Client implements IClient {
     }
 
     /**
-     * All form templates, sorted by category and name.
+     * One page of form templates, filtered by name and category, sorted by last update time.
+     * @param page (optional) 
+     * @param pageSize (optional) 
+     * @param search (optional) 
+     * @param category (optional) 
+     * @param sorting (optional) 
      * @return OK
      */
-    formsAll(): Observable<FormTemplateDataOut[]> {
-        let url_ = this.baseUrl + "/api/Forms";
+    formsGET(page: number | undefined, pageSize: number | undefined, search: string | undefined, category: string | undefined, sorting: SortingType | undefined): Observable<QueryFormDataOut> {
+        let url_ = this.baseUrl + "/api/Forms?";
+        if (page === null)
+            throw new globalThis.Error("The parameter 'page' cannot be null.");
+        else if (page !== undefined)
+            url_ += "Page=" + encodeURIComponent("" + page) + "&";
+        if (pageSize === null)
+            throw new globalThis.Error("The parameter 'pageSize' cannot be null.");
+        else if (pageSize !== undefined)
+            url_ += "PageSize=" + encodeURIComponent("" + pageSize) + "&";
+        if (search === null)
+            throw new globalThis.Error("The parameter 'search' cannot be null.");
+        else if (search !== undefined)
+            url_ += "Search=" + encodeURIComponent("" + search) + "&";
+        if (category === null)
+            throw new globalThis.Error("The parameter 'category' cannot be null.");
+        else if (category !== undefined)
+            url_ += "Category=" + encodeURIComponent("" + category) + "&";
+        if (sorting === null)
+            throw new globalThis.Error("The parameter 'sorting' cannot be null.");
+        else if (sorting !== undefined)
+            url_ += "Sorting=" + encodeURIComponent("" + sorting) + "&";
         url_ = url_.replace(/[?&]$/, "");
 
         let options_ : any = {
@@ -136,20 +171,20 @@ export class Client implements IClient {
         };
 
         return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
-            return this.processFormsAll(response_);
+            return this.processFormsGET(response_);
         })).pipe(_observableCatch((response_: any) => {
             if (response_ instanceof HttpResponseBase) {
                 try {
-                    return this.processFormsAll(response_ as any);
+                    return this.processFormsGET(response_ as any);
                 } catch (e) {
-                    return _observableThrow(e) as any as Observable<FormTemplateDataOut[]>;
+                    return _observableThrow(e) as any as Observable<QueryFormDataOut>;
                 }
             } else
-                return _observableThrow(response_) as any as Observable<FormTemplateDataOut[]>;
+                return _observableThrow(response_) as any as Observable<QueryFormDataOut>;
         }));
     }
 
-    protected processFormsAll(response: HttpResponseBase): Observable<FormTemplateDataOut[]> {
+    protected processFormsGET(response: HttpResponseBase): Observable<QueryFormDataOut> {
         const status = response.status;
         const responseBlob =
             response instanceof HttpResponse ? response.body :
@@ -160,14 +195,7 @@ export class Client implements IClient {
             return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
             let result200: any = null;
             let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
-            if (Array.isArray(resultData200)) {
-                result200 = [] as any;
-                for (let item of resultData200)
-                    result200!.push(FormTemplateDataOut.fromJS(item));
-            }
-            else {
-                result200 = null as any;
-            }
+            result200 = QueryFormDataOut.fromJS(resultData200);
             return _observableOf(result200);
             }));
         } else if (status !== 200 && status !== 204) {
@@ -239,6 +267,66 @@ export class Client implements IClient {
             let result200: any = null;
             let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
             result200 = FormTemplateDataOut.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Distinct categories of existing form templates, sorted by name.
+     * @return OK
+     */
+    categories(): Observable<string[]> {
+        let url_ = this.baseUrl + "/api/Forms/categories";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processCategories(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processCategories(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<string[]>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<string[]>;
+        }));
+    }
+
+    protected processCategories(response: HttpResponseBase): Observable<string[]> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            if (Array.isArray(resultData200)) {
+                result200 = [] as any;
+                for (let item of resultData200)
+                    result200!.push(item);
+            }
+            else {
+                result200 = null as any;
+            }
             return _observableOf(result200);
             }));
         } else if (status !== 200 && status !== 204) {
@@ -362,6 +450,7 @@ export class FormTemplateDataOut implements IFormTemplateDataOut {
     category!: string | undefined;
     documentId!: string;
     fileName!: string | undefined;
+    lastUpdateTime?: Date | undefined;
 
     constructor(data?: IFormTemplateDataOut) {
         if (data) {
@@ -379,6 +468,7 @@ export class FormTemplateDataOut implements IFormTemplateDataOut {
             this.category = _data["category"];
             this.documentId = _data["documentId"];
             this.fileName = _data["fileName"];
+            this.lastUpdateTime = _data["lastUpdateTime"] ? new Date(_data["lastUpdateTime"].toString()) : undefined as any;
         }
     }
 
@@ -396,6 +486,7 @@ export class FormTemplateDataOut implements IFormTemplateDataOut {
         data["category"] = this.category;
         data["documentId"] = this.documentId;
         data["fileName"] = this.fileName;
+        data["lastUpdateTime"] = this.lastUpdateTime ? this.lastUpdateTime.toISOString() : undefined as any;
         return data;
     }
 }
@@ -406,6 +497,60 @@ export interface IFormTemplateDataOut {
     category: string | undefined;
     documentId: string;
     fileName: string | undefined;
+    lastUpdateTime?: Date | undefined;
+}
+
+export class QueryFormDataOut implements IQueryFormDataOut {
+    count!: number;
+    data!: FormTemplateDataOut[] | undefined;
+
+    constructor(data?: IQueryFormDataOut) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.count = _data["count"];
+            if (Array.isArray(_data["data"])) {
+                this.data = [] as any;
+                for (let item of _data["data"])
+                    this.data!.push(FormTemplateDataOut.fromJS(item));
+            }
+        }
+    }
+
+    static fromJS(data: any): QueryFormDataOut {
+        data = typeof data === 'object' ? data : {};
+        let result = new QueryFormDataOut();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["count"] = this.count;
+        if (Array.isArray(this.data)) {
+            data["data"] = [];
+            for (let item of this.data)
+                data["data"].push(item ? item.toJSON() : undefined as any);
+        }
+        return data;
+    }
+}
+
+export interface IQueryFormDataOut {
+    count: number;
+    data: FormTemplateDataOut[] | undefined;
+}
+
+export enum SortingType {
+    Ascending = "Ascending",
+    Descending = "Descending",
 }
 
 export interface FileParameter {

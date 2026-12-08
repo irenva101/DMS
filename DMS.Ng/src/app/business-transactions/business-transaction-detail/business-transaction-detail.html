@@ -39,6 +39,19 @@
     }
   </header>
 
+  @if (billInfo(); as info) {
+    <div class="bill-info">
+      <div><span class="bill-info-label">Iznos</span>{{ info.amount }}</div>
+      <div><span class="bill-info-label">Izdata</span>{{ info.issueDate }}</div>
+      <div>
+        <span class="bill-info-label">Dospeva</span>{{ info.maturityDate }}
+        @if (info.maturityStatus; as maturity) {
+          <span class="tx-flag" [class]="maturityLabels[maturity].statusClass">{{ maturityLabels[maturity].label }}</span>
+        }
+      </div>
+    </div>
+  }
+
   @if (tx.isCompleted) {
     <div class="locked-banner">
       <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="9" width="11" height="8" rx="1.5"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/></svg>

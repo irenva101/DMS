@@ -1,6 +1,6 @@
 import { CanDeactivateFn, Routes } from '@angular/router';
 
-// Asks before leaving a new business transaction, distribution case or bank payment that has no file yet, so it isn't saved
+// Asks before leaving a new business transaction, distribution case, bank payment or bill that has no file yet, so it isn't saved
 const leaveDraft: CanDeactivateFn<{ canLeave(): boolean | Promise<boolean> }> = (component) => component.canLeave();
 
 function loadPlaceholder() {
@@ -61,15 +61,24 @@ export const routes: Routes = [
   },
   {
     path: 'bills-of-exchange',
-    loadComponent: () => import('./bills-of-exchange/company-list/company-list').then((m) => m.CompanyList)
+    loadComponent: () => import('./bills-of-exchange/bill-list/bill-list').then((m) => m.BillList)
   },
   {
-    path: 'bills-of-exchange/menice/:menicaId',
-    loadComponent: () => import('./bills-of-exchange/menica-detail/menica-detail').then((m) => m.MenicaDetail)
+    path: 'bills-of-exchange/novi',
+    loadComponent: () =>
+      import('./business-transactions/business-transaction-detail/business-transaction-detail').then(
+        (m) => m.BusinessTransactionDetail
+      ),
+    data: { kind: 'bill', draft: true },
+    canDeactivate: [leaveDraft]
   },
   {
-    path: 'bills-of-exchange/:companyId',
-    loadComponent: () => import('./bills-of-exchange/company-bills/company-bills').then((m) => m.CompanyBills)
+    path: 'bills-of-exchange/:code',
+    loadComponent: () =>
+      import('./business-transactions/business-transaction-detail/business-transaction-detail').then(
+        (m) => m.BusinessTransactionDetail
+      ),
+    data: { kind: 'bill' }
   },
   {
     path: 'forms',

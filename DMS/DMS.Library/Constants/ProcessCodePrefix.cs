@@ -10,6 +10,7 @@ namespace DMS.Library.Constants
         public const string DistributionForeign = "DIST-I";
         public const string BankDomestic = "BNK";
         public const string BankForeign = "BNK-I";
+        public const string Bill = "MNC";
 
         public static string ForDistribution(CustomerType customerType) =>
             customerType == CustomerType.Foreign ? DistributionForeign : DistributionDomestic;

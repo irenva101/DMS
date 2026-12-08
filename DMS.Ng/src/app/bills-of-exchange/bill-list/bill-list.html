@@ -1,0 +1,199 @@
+<header class="page-head">
+  <div>
+    <h1 class="page-title">Menice</h1>
+    <p class="page-sub">Menice po firmama, sa iznosom, rokom dospeća i tokom dokumenata.</p>
+  </div>
+  <button class="btn-primary" type="button" (click)="openCreate()">
+    <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>
+    Nova menica
+  </button>
+</header>
+
+<div class="toolbar">
+  <div class="search-bar">
+    <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="6"/><path d="M17 17l-4.5-4.5"/></svg>
+    <input
+      type="text"
+      placeholder="Pretraži po šifri menice..."
+      [value]="searchTerm()"
+      (input)="onSearch($any($event.target).value)"
+      (keydown.enter)="applyFilters()"
+    />
+  </div>
+  <select class="filter-select" aria-label="Firma" (change)="onCompanyFilter($any($event.target).value)">
+    <option value="" [selected]="!companyFilter()">Sve firme</option>
+    @for (company of companies(); track company.value) {
+      <option [value]="company.value" [selected]="company.value === companyFilter()">{{ company.name }}</option>
+    }
+  </select>
+  <select class="filter-select" aria-label="Sortiranje" (change)="onSortingChange($any($event.target).value)">
+    <option [value]="SortingType.Descending" [selected]="sorting() === SortingType.Descending">Najnovije prvo</option>
+    <option [value]="SortingType.Ascending" [selected]="sorting() === SortingType.Ascending">Najstarije prvo</option>
+  </select>
+  <select class="filter-select page-size-select toolbar-push" aria-label="Broj redova po strani" (change)="onPageSizeChange(+$any($event.target).value)">
+    @for (size of pageSizes; track size) {
+      <option [value]="size" [selected]="size === pageSize()">{{ size }} po strani</option>
+    }
+  </select>
+</div>
+
+@if (loadFailed()) {
+  <p class="error-text">Menice nisu učitane. Proveri da li API radi pa osveži stranicu.</p>
+}
+
+<div class="table-card">
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Menica</th>
+          <th>Firma</th>
+          <th>Iznos</th>
+          <th>Izdata</th>
+          <th>Dospeva</th>
+          <th>Dokumenti</th>
+          <th class="col-status">Status</th>
+          <th>Ažurirano</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (bill of bills(); track bill.code) {
+          <tr class="clickable" (click)="open(bill)">
+            <td class="bill-code">
+              <a [routerLink]="['/bills-of-exchange', bill.code]" (click)="$event.stopPropagation()">{{ bill.code }}</a>
+            </td>
+            <td>{{ bill.companyName }}</td>
+            <td class="cell-nowrap">{{ formatAmount(bill) }}</td>
+            <td class="cell-nowrap">{{ formatDate(bill.issueDate) }}</td>
+            <td class="cell-nowrap">
+              {{ formatDate(bill.maturityDate) }}
+              @if (bill.maturityStatus; as maturity) {
+                <div><span class="tx-flag" [class]="maturityLabels[maturity].statusClass">{{ maturityLabels[maturity].label }}</span></div>
+              }
+            </td>
+            <td>
+              <div class="tx-stepper">
+                @for (step of bill.steps; track $index; let j = $index) {
+                  <div class="step" [class.line-done]="j > 0 && toStepStatus(bill.steps![j - 1].status) === 'verified'">
+                    <app-status-dot [status]="toStepStatus(step.status)" />
+                    <div class="step-label">{{ step.name }}</div>
+                  </div>
+                }
+              </div>
+            </td>
+            <td class="col-status">
+              @let flag = statusFlag(bill.status, bill.missingDocuments);
+              <span class="tx-flag" [class]="flag.statusClass">{{ flag.label }}</span>
+            </td>
+            <td class="cell-nowrap" [class.cell-muted]="!bill.lastUpdateTime">{{ formatDateTime(bill.lastUpdateTime) }}</td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="8" class="empty-cell">
+              @if (appliedSearch() || companyFilter()) {
+                Nema menica koje odgovaraju izabranim filterima.
+              } @else if (!loadFailed()) {
+                Još nema menica. Dodaj prvu preko dugmeta „Nova menica“.
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="table-footer">
+    <span class="table-total">Ukupno: {{ totalCount() }}</span>
+    <div class="table-pager">
+      <button type="button" (click)="onPageChange(page() - 1)" [disabled]="page() === 1" aria-label="Prethodna strana">
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4.5 6 10.5l6.5 6"/></svg>
+      </button>
+      <span class="table-pager-status">Strana {{ page() }} od {{ totalPages() }}</span>
+      <button type="button" (click)="onPageChange(page() + 1)" [disabled]="page() === totalPages()" aria-label="Sledeća strana">
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4.5l6.5 6-6.5 6"/></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+@if (createOpen()) {
+  <div class="modal-backdrop" (click)="closeCreate()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="create-title" (click)="$event.stopPropagation()">
+      <h2 id="create-title" class="modal-title">Nova menica</h2>
+      <p class="modal-text">Unesi podatke menice. Menica se čuva tek kad dodaš prvi fajl u tok menice.</p>
+
+      <label class="field">
+        <span>Firma (dužnik)</span>
+        <div class="combo">
+          <input
+            type="text"
+            placeholder="Izaberi ili upiši novu"
+            autocomplete="off"
+            [value]="companyName()"
+            (input)="companyName.set($any($event.target).value); companyMenuOpen.set(true)"
+            (focus)="companyMenuOpen.set(true)"
+            (blur)="companyMenuOpen.set(false)"
+          />
+          <svg class="combo-chevron" [class.open]="companyMenuOpen()" width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 5 5 5-5"/></svg>
+          @if (companyMenuOpen()) {
+            <div class="combo-menu" role="listbox">
+              @for (company of filteredCompanies(); track company.value) {
+                <button
+                  type="button"
+                  class="combo-option"
+                  role="option"
+                  [class.selected]="company.name === companyName()"
+                  (mousedown)="$event.preventDefault()"
+                  (click)="pickCompany(company.name!)"
+                >
+                  {{ company.name }}
+                </button>
+              }
+              @if (newCompanyCandidate(); as candidate) {
+                <button type="button" class="combo-option combo-add" (mousedown)="$event.preventDefault()" (click)="pickCompany(candidate)">
+                  <svg width="12" height="12" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 4v12M4 10h12"/></svg>
+                  Nova firma „{{ candidate }}“
+                </button>
+              } @else if (filteredCompanies().length === 0) {
+                <div class="combo-empty">Još nema firmi. Upiši naziv nove.</div>
+              }
+            </div>
+          }
+        </div>
+      </label>
+
+      <div class="field-row">
+        <label class="field">
+          <span>Iznos</span>
+          <input class="plain" type="text" inputmode="decimal" placeholder="npr. 850000" [value]="amount()" (input)="amount.set($any($event.target).value)" />
+        </label>
+        <label class="field">
+          <span>Valuta</span>
+          <select (change)="currency.set($any($event.target).value)">
+            @for (option of currencies; track option) {
+              <option [value]="option" [selected]="option === currency()">{{ option }}</option>
+            }
+          </select>
+        </label>
+      </div>
+
+      <div class="field-row">
+        <label class="field">
+          <span>Datum izdavanja</span>
+          <input class="plain" type="date" [value]="issueDate()" (input)="issueDate.set($any($event.target).value)" />
+        </label>
+        <label class="field">
+          <span>Datum dospeća</span>
+          <input class="plain" type="date" [min]="issueDate()" [value]="maturityDate()" (input)="maturityDate.set($any($event.target).value)" />
+        </label>
+      </div>
+
+      @if (createError()) {
+        <p class="error-text">{{ createError() }}</p>
+      }
+      <div class="modal-actions">
+        <button class="btn-secondary" type="button" (click)="closeCreate()">Otkaži</button>
+        <button class="btn-primary" type="button" (click)="create()">Napravi menicu</button>
+      </div>
+    </div>
+  </div>
+}

@@ -102,7 +102,10 @@ namespace DMS.Library.Services.Implementations
             }
         }
 
-        public async Task<Result<string, ResponseError>> Create(string codePrefix, CreateProcessDataIn dataIn)
+        public async Task<Result<string, ResponseError>> Create(
+            string codePrefix,
+            CreateProcessDataIn dataIn,
+            Func<ProcessEntity, Task<Result<bool, ResponseError>>>? addLinked = null)
         {
             try
             {
@@ -156,6 +159,13 @@ namespace DMS.Library.Services.Implementations
                     var attached = await AttachDocument(process, step, definition, requirement, dataIn.File);
                     if (attached.IsFailure)
                         return attached.Error;
+
+                    if (addLinked != null)
+                    {
+                        var linked = await addLinked(process);
+                        if (linked.IsFailure)
+                            return linked.Error;
+                    }
 
                     return process.Code;
                 });

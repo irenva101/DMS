@@ -71,6 +71,7 @@ namespace DMS.Library
             collection.AddScoped<IProcessService, ProcessService>();
             collection.AddScoped<ICompanyService, CompanyService>();
             collection.AddScoped<IContractService, ContractService>();
+            collection.AddScoped<IBillService, BillService>();
             //collection.AddScoped<IFileService, FileService>();
             //if (appConfig.Sftp.SftpOnPremise)
             //{

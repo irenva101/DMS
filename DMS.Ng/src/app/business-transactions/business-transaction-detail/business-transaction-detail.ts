@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { Observable, concatMap, from, map, switchMap } from 'rxjs';
 import {
   ApiException,
+  BillDataOut,
   ProcessDetailsDataOut,
   ProcessStatus,
   Client,
@@ -15,6 +16,7 @@ import {
 import { StatusDot } from '../status-dot/status-dot';
 import { StepStatus, statusFlag, toStepStatus } from '../business-transaction.model';
 import { ProgressStep, StepProgress } from '../../shared/step-progress/step-progress';
+import { MATURITY_LABELS, formatBillAmount, formatBillDate } from '../../bills-of-exchange/bill-maturity';
 
 // Same as FileRules.MaxFileSizeBytes on the backend
 const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
@@ -22,7 +24,7 @@ const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024;
 // Codes of the foreign tab of Distribucija Foseko and Banka
 const FOREIGN_CODE_PREFIXES = ['DIST-I-', 'BNK-I-'];
 
-// The same page shows business transactions, distribution cases and bank payments; the route says which
+// The same page shows business transactions, distribution cases, bank payments and bills; the route says which
 const TEXTS = {
   transaction: {
     backLink: '/business-transactions',
@@ -74,6 +76,23 @@ const TEXTS = {
     reopenFailed: 'Plaćanje nije ponovo otvoreno. Pokušaj ponovo.',
     draftHint: 'Novo plaćanje: čuva se tek kad dodaš prvi fajl.',
     leaveText: 'Nijedan fajl nije dodat, pa plaćanje neće biti sačuvano.'
+  },
+  bill: {
+    backLink: '/bills-of-exchange',
+    backLabel: 'Sve menice',
+    notFound: 'Menica nije pronađena.',
+    loadFailed: 'Menica nije učitana. Proveri da li API radi pa osveži stranicu.',
+    completeButton: 'Završi menicu',
+    lockedBanner: 'Menica je završena i zaključana. Fajlovi se mogu preuzeti, ali ne i menjati.',
+    stepsLabel: 'Tok menice',
+    completeTitle: 'Završiti menicu?',
+    completeText: 'Svi koraci su verifikovani. Posle završetka menica se zaključava: fajlovi se ne mogu dodavati ni brisati dok se ponovo ne otvori.',
+    reopenTitle: 'Ponovo otvoriti menicu?',
+    reopenText: 'Menica se otključava, pa se fajlovi ponovo mogu dodavati i brisati. Posle izmena treba je ponovo završiti.',
+    completeFailed: 'Menica nije završena. Pokušaj ponovo.',
+    reopenFailed: 'Menica nije ponovo otvorena. Pokušaj ponovo.',
+    draftHint: 'Nova menica: čuva se tek kad dodaš prvi fajl.',
+    leaveText: 'Nijedan fajl nije dodat, pa menica neće biti sačuvana.'
   }
 };
 
@@ -101,6 +120,11 @@ export class BusinessTransactionDetail {
   companyName = input<string>();
   countryCode = input<string>();
   tip = input<string>();
+  // Data of a new bill, from the list's modal
+  amount = input<string>();
+  currency = input<string>();
+  issueDate = input<string>();
+  maturityDate = input<string>();
 
   // Set once the draft is saved, or when leaving it needs no confirmation
   private canLeaveDraft = false;
@@ -116,6 +140,31 @@ export class BusinessTransactionDetail {
   );
 
   protected readonly transaction = signal<ProcessDetailsDataOut | null>(null);
+  // Only for a saved bill
+  private readonly bill = signal<BillDataOut | null>(null);
+  protected readonly maturityLabels = MATURITY_LABELS;
+
+  // Amount and dates shown above a bill's steps; a draft shows what was entered in the list's modal
+  protected readonly billInfo = computed(() => {
+    if (this.kind() !== 'bill') return null;
+    if (this.draft()) {
+      return {
+        amount: formatBillAmount(Number(this.amount()), this.currency()),
+        issueDate: formatBillDate(toUtcDate(this.issueDate()!)),
+        maturityDate: formatBillDate(toUtcDate(this.maturityDate()!)),
+        maturityStatus: undefined
+      };
+    }
+    const bill = this.bill();
+    return bill
+      ? {
+          amount: formatBillAmount(bill.amount, bill.currency),
+          issueDate: formatBillDate(bill.issueDate),
+          maturityDate: formatBillDate(bill.maturityDate),
+          maturityStatus: bill.maturityStatus
+        }
+      : null;
+  });
   protected readonly loadState = signal<'loading' | 'loaded' | 'notFound' | 'failed'>('loading');
   protected readonly actionError = signal<string | null>(null);
   protected readonly busyStepId = signal<string | null>(null);
@@ -164,6 +213,12 @@ export class BusinessTransactionDetail {
         this.loadState.set(error instanceof ApiException && error.status === 404 ? 'notFound' : 'failed');
       }
     });
+    if (this.kind() === 'bill') {
+      this.client.getBill(this.code()!).subscribe({
+        next: (bill) => this.bill.set(bill),
+        error: () => this.bill.set(null)
+      });
+    }
   }
 
   private customerType(): CustomerType {
@@ -241,6 +296,8 @@ export class BusinessTransactionDetail {
         return this.client.getDistributionTemplate(this.customerType());
       case 'bank':
         return this.client.getBankPaymentTemplate(this.customerType());
+      case 'bill':
+        return this.client.getBillTemplate();
       default:
         return this.client.getBusinessTransactionTemplate();
     }
@@ -261,6 +318,19 @@ export class BusinessTransactionDetail {
       case 'bank':
         return this.client.createBankPayment(
           this.customerType(), companyId, companyName, this.countryCode(), stepDefinitionId, requirementId, file
+        );
+      case 'bill':
+        return this.client.createBill(
+          Number(this.amount()),
+          this.currency(),
+          toUtcDate(this.issueDate()!),
+          toUtcDate(this.maturityDate()!),
+          companyId,
+          companyName,
+          undefined,
+          stepDefinitionId,
+          requirementId,
+          file
         );
       default:
         return this.client.createBusinessTransaction(companyId, companyName, undefined, stepDefinitionId, requirementId, file);
@@ -419,4 +489,9 @@ export class BusinessTransactionDetail {
 
 function toFileParameter(file: File): FileParameter {
   return { data: file, fileName: file.name };
+}
+
+// "2026-01-15" from a date input → 2026-01-15T00:00:00Z, so the day doesn't shift when sent as ISO
+function toUtcDate(value: string): Date {
+  return new Date(`${value}T00:00:00Z`);
 }

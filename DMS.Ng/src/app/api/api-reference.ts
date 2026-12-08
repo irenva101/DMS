@@ -44,6 +44,37 @@ export interface IClient {
      */
     createBankPayment(customerType: CustomerType | undefined, companyId: string | null | undefined, companyName: string | null | undefined, countryCode: string | null | undefined, stepDefinitionId: string | undefined, requirementId: string | null | undefined, file: FileParameter | undefined): Observable<string>;
     /**
+     * One page of bills of exchange, sorted by last update, filtered by code and company.
+     * @param body (optional) 
+     * @return OK
+     */
+    billQuery(body: QueryBillDataIn | undefined): Observable<BillDataOutPaginationDataOut>;
+    /**
+     * Amount, dates and maturity status of one bill, for the page of its "Tok menice" process.
+     * @return OK
+     */
+    getBill(code: string): Observable<BillDataOut>;
+    /**
+     * Steps of the "Tok menice" template, for a new bill that is not saved yet.
+     * @return OK
+     */
+    getBillTemplate(): Observable<StepDetailsDataOut[]>;
+    /**
+     * Creates a bill with its "Tok menice" process, together with the process's first file, so it is never saved empty. Returns its code (MNC-2026-0001, ...).
+     * @param amount (optional) 
+     * @param currency (optional) 
+     * @param issueDate (optional) 
+     * @param maturityDate (optional) 
+     * @param companyId (optional) 
+     * @param companyName (optional) 
+     * @param countryCode (optional) 
+     * @param stepDefinitionId (optional) 
+     * @param requirementId (optional) 
+     * @param file (optional) 
+     * @return OK
+     */
+    createBill(amount: number | undefined, currency: string | undefined, issueDate: Date | undefined, maturityDate: Date | undefined, companyId: string | null | undefined, companyName: string | null | undefined, countryCode: string | null | undefined, stepDefinitionId: string | undefined, requirementId: string | null | undefined, file: FileParameter | undefined): Observable<string>;
+    /**
      * One page of business transactions, newest first, filtered by search and status.
      * @param body (optional) 
      * @return OK
@@ -498,6 +529,335 @@ export class Client implements IClient {
     }
 
     protected processCreateBankPayment(response: HttpResponseBase): Observable<string> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+                result200 = resultData200 !== undefined ? resultData200 : null as any;
+    
+            return _observableOf(result200);
+            }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = ProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * One page of bills of exchange, sorted by last update, filtered by code and company.
+     * @param body (optional) 
+     * @return OK
+     */
+    billQuery(body: QueryBillDataIn | undefined): Observable<BillDataOutPaginationDataOut> {
+        let url_ = this.baseUrl + "/api/Bills/billQuery";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = JSON.stringify(body);
+
+        let options_ : any = {
+            body: content_,
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processBillQuery(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processBillQuery(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<BillDataOutPaginationDataOut>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<BillDataOutPaginationDataOut>;
+        }));
+    }
+
+    protected processBillQuery(response: HttpResponseBase): Observable<BillDataOutPaginationDataOut> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = BillDataOutPaginationDataOut.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status === 400) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result400: any = null;
+            let resultData400 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result400 = ProblemDetails.fromJS(resultData400);
+            return throwException("Bad Request", status, _responseText, _headers, result400);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Amount, dates and maturity status of one bill, for the page of its "Tok menice" process.
+     * @return OK
+     */
+    getBill(code: string): Observable<BillDataOut> {
+        let url_ = this.baseUrl + "/api/Bills/getBill/{code}";
+        if (code === undefined || code === null)
+            throw new globalThis.Error("The parameter 'code' must be defined.");
+        url_ = url_.replace("{code}", encodeURIComponent("" + code));
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetBill(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetBill(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<BillDataOut>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<BillDataOut>;
+        }));
+    }
+
+    protected processGetBill(response: HttpResponseBase): Observable<BillDataOut> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result200 = BillDataOut.fromJS(resultData200);
+            return _observableOf(result200);
+            }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Steps of the "Tok menice" template, for a new bill that is not saved yet.
+     * @return OK
+     */
+    getBillTemplate(): Observable<StepDetailsDataOut[]> {
+        let url_ = this.baseUrl + "/api/Bills/getBillTemplate";
+        url_ = url_.replace(/[?&]$/, "");
+
+        let options_ : any = {
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("get", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processGetBillTemplate(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processGetBillTemplate(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<StepDetailsDataOut[]>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<StepDetailsDataOut[]>;
+        }));
+    }
+
+    protected processGetBillTemplate(response: HttpResponseBase): Observable<StepDetailsDataOut[]> {
+        const status = response.status;
+        const responseBlob =
+            response instanceof HttpResponse ? response.body :
+            (response as any).error instanceof Blob ? (response as any).error : undefined;
+
+        let _headers: any = {}; if (response.headers) { for (let key of response.headers.keys()) { _headers[key] = response.headers.get(key); }}
+        if (status === 200) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result200: any = null;
+            let resultData200 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            if (Array.isArray(resultData200)) {
+                result200 = [] as any;
+                for (let item of resultData200)
+                    result200!.push(StepDetailsDataOut.fromJS(item));
+            }
+            else {
+                result200 = null as any;
+            }
+            return _observableOf(result200);
+            }));
+        } else if (status === 404) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result404: any = null;
+            let resultData404 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result404 = ProblemDetails.fromJS(resultData404);
+            return throwException("Not Found", status, _responseText, _headers, result404);
+            }));
+        } else if (status === 500) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            let result500: any = null;
+            let resultData500 = _responseText === "" ? null : JSON.parse(_responseText, this.jsonParseReviver);
+            result500 = ProblemDetails.fromJS(resultData500);
+            return throwException("Internal Server Error", status, _responseText, _headers, result500);
+            }));
+        } else if (status !== 200 && status !== 204) {
+            return blobToText(responseBlob).pipe(_observableMergeMap((_responseText: string) => {
+            return throwException("An unexpected server error occurred.", status, _responseText, _headers);
+            }));
+        }
+        return _observableOf(null as any);
+    }
+
+    /**
+     * Creates a bill with its "Tok menice" process, together with the process's first file, so it is never saved empty. Returns its code (MNC-2026-0001, ...).
+     * @param amount (optional) 
+     * @param currency (optional) 
+     * @param issueDate (optional) 
+     * @param maturityDate (optional) 
+     * @param companyId (optional) 
+     * @param companyName (optional) 
+     * @param countryCode (optional) 
+     * @param stepDefinitionId (optional) 
+     * @param requirementId (optional) 
+     * @param file (optional) 
+     * @return OK
+     */
+    createBill(amount: number | undefined, currency: string | undefined, issueDate: Date | undefined, maturityDate: Date | undefined, companyId: string | null | undefined, companyName: string | null | undefined, countryCode: string | null | undefined, stepDefinitionId: string | undefined, requirementId: string | null | undefined, file: FileParameter | undefined): Observable<string> {
+        let url_ = this.baseUrl + "/api/Bills/createBill";
+        url_ = url_.replace(/[?&]$/, "");
+
+        const content_ = new FormData();
+        if (amount === null || amount === undefined)
+            throw new globalThis.Error("The parameter 'amount' cannot be null.");
+        else
+            content_.append("Amount", amount.toString());
+        if (currency === null || currency === undefined)
+            throw new globalThis.Error("The parameter 'currency' cannot be null.");
+        else
+            content_.append("Currency", currency.toString());
+        if (issueDate === null || issueDate === undefined)
+            throw new globalThis.Error("The parameter 'issueDate' cannot be null.");
+        else
+            content_.append("IssueDate", issueDate.toJSON());
+        if (maturityDate === null || maturityDate === undefined)
+            throw new globalThis.Error("The parameter 'maturityDate' cannot be null.");
+        else
+            content_.append("MaturityDate", maturityDate.toJSON());
+        if (companyId !== null && companyId !== undefined)
+            content_.append("CompanyId", companyId.toString());
+        if (companyName !== null && companyName !== undefined)
+            content_.append("CompanyName", companyName.toString());
+        if (countryCode !== null && countryCode !== undefined)
+            content_.append("CountryCode", countryCode.toString());
+        if (stepDefinitionId === null || stepDefinitionId === undefined)
+            throw new globalThis.Error("The parameter 'stepDefinitionId' cannot be null.");
+        else
+            content_.append("StepDefinitionId", stepDefinitionId.toString());
+        if (requirementId !== null && requirementId !== undefined)
+            content_.append("RequirementId", requirementId.toString());
+        if (file === null || file === undefined)
+            throw new globalThis.Error("The parameter 'file' cannot be null.");
+        else
+            content_.append("File", file.data, file.fileName ? file.fileName : "File");
+
+        let options_ : any = {
+            body: content_,
+            observe: "response",
+            responseType: "blob",
+            withCredentials: true,
+            headers: new HttpHeaders({
+                "Accept": "application/json"
+            })
+        };
+
+        return this.http.request("post", url_, options_).pipe(_observableMergeMap((response_ : any) => {
+            return this.processCreateBill(response_);
+        })).pipe(_observableCatch((response_: any) => {
+            if (response_ instanceof HttpResponseBase) {
+                try {
+                    return this.processCreateBill(response_ as any);
+                } catch (e) {
+                    return _observableThrow(e) as any as Observable<string>;
+                }
+            } else
+                return _observableThrow(response_) as any as Observable<string>;
+        }));
+    }
+
+    protected processCreateBill(response: HttpResponseBase): Observable<string> {
         const status = response.status;
         const responseBlob =
             response instanceof HttpResponse ? response.body :
@@ -2444,6 +2804,144 @@ export class Client implements IClient {
     }
 }
 
+export class BillDataOut implements IBillDataOut {
+    code!: string | undefined;
+    companyName!: string | undefined;
+    amount!: number;
+    currency!: string | undefined;
+    issueDate!: Date;
+    maturityDate!: Date;
+    maturityStatus!: BillMaturityStatus;
+    lastUpdateTime?: Date | undefined;
+    status!: ProcessStatus;
+    missingDocuments!: number;
+    steps!: ProcessStepDataOut[] | undefined;
+
+    constructor(data?: IBillDataOut) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.code = _data["code"];
+            this.companyName = _data["companyName"];
+            this.amount = _data["amount"];
+            this.currency = _data["currency"];
+            this.issueDate = _data["issueDate"] ? new Date(_data["issueDate"].toString()) : undefined as any;
+            this.maturityDate = _data["maturityDate"] ? new Date(_data["maturityDate"].toString()) : undefined as any;
+            this.maturityStatus = _data["maturityStatus"];
+            this.lastUpdateTime = _data["lastUpdateTime"] ? new Date(_data["lastUpdateTime"].toString()) : undefined as any;
+            this.status = _data["status"];
+            this.missingDocuments = _data["missingDocuments"];
+            if (Array.isArray(_data["steps"])) {
+                this.steps = [] as any;
+                for (let item of _data["steps"])
+                    this.steps!.push(ProcessStepDataOut.fromJS(item));
+            }
+        }
+    }
+
+    static fromJS(data: any): BillDataOut {
+        data = typeof data === 'object' ? data : {};
+        let result = new BillDataOut();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["code"] = this.code;
+        data["companyName"] = this.companyName;
+        data["amount"] = this.amount;
+        data["currency"] = this.currency;
+        data["issueDate"] = this.issueDate ? formatDate(this.issueDate) : undefined as any;
+        data["maturityDate"] = this.maturityDate ? formatDate(this.maturityDate) : undefined as any;
+        data["maturityStatus"] = this.maturityStatus;
+        data["lastUpdateTime"] = this.lastUpdateTime ? this.lastUpdateTime.toISOString() : undefined as any;
+        data["status"] = this.status;
+        data["missingDocuments"] = this.missingDocuments;
+        if (Array.isArray(this.steps)) {
+            data["steps"] = [];
+            for (let item of this.steps)
+                data["steps"].push(item ? item.toJSON() : undefined as any);
+        }
+        return data;
+    }
+}
+
+export interface IBillDataOut {
+    code: string | undefined;
+    companyName: string | undefined;
+    amount: number;
+    currency: string | undefined;
+    issueDate: Date;
+    maturityDate: Date;
+    maturityStatus: BillMaturityStatus;
+    lastUpdateTime?: Date | undefined;
+    status: ProcessStatus;
+    missingDocuments: number;
+    steps: ProcessStepDataOut[] | undefined;
+}
+
+export class BillDataOutPaginationDataOut implements IBillDataOutPaginationDataOut {
+    count!: number;
+    data!: BillDataOut[] | undefined;
+
+    constructor(data?: IBillDataOutPaginationDataOut) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.count = _data["count"];
+            if (Array.isArray(_data["data"])) {
+                this.data = [] as any;
+                for (let item of _data["data"])
+                    this.data!.push(BillDataOut.fromJS(item));
+            }
+        }
+    }
+
+    static fromJS(data: any): BillDataOutPaginationDataOut {
+        data = typeof data === 'object' ? data : {};
+        let result = new BillDataOutPaginationDataOut();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["count"] = this.count;
+        if (Array.isArray(this.data)) {
+            data["data"] = [];
+            for (let item of this.data)
+                data["data"].push(item ? item.toJSON() : undefined as any);
+        }
+        return data;
+    }
+}
+
+export interface IBillDataOutPaginationDataOut {
+    count: number;
+    data: BillDataOut[] | undefined;
+}
+
+export enum BillMaturityStatus {
+    Active = "Active",
+    DueSoon = "DueSoon",
+    Due = "Due",
+}
+
 export class ContractDataOut implements IContractDataOut {
     code!: string | undefined;
     title!: string | undefined;
@@ -3093,6 +3591,57 @@ export class ProcessStepDataOut implements IProcessStepDataOut {
 export interface IProcessStepDataOut {
     name: string | undefined;
     status: StepStatus;
+}
+
+export class QueryBillDataIn implements IQueryBillDataIn {
+    pageInfo!: PageInfo;
+    search?: string | undefined;
+    companyId?: string | undefined;
+    sorting!: SortingType;
+
+    constructor(data?: IQueryBillDataIn) {
+        if (data) {
+            for (var property in data) {
+                if (data.hasOwnProperty(property))
+                    (this as any)[property] = (data as any)[property];
+            }
+        }
+        if (!data) {
+            this.pageInfo = new PageInfo();
+        }
+    }
+
+    init(_data?: any) {
+        if (_data) {
+            this.pageInfo = _data["pageInfo"] ? PageInfo.fromJS(_data["pageInfo"]) : new PageInfo();
+            this.search = _data["search"];
+            this.companyId = _data["companyId"];
+            this.sorting = _data["sorting"];
+        }
+    }
+
+    static fromJS(data: any): QueryBillDataIn {
+        data = typeof data === 'object' ? data : {};
+        let result = new QueryBillDataIn();
+        result.init(data);
+        return result;
+    }
+
+    toJSON(data?: any) {
+        data = typeof data === 'object' ? data : {};
+        data["pageInfo"] = this.pageInfo ? this.pageInfo.toJSON() : undefined as any;
+        data["search"] = this.search;
+        data["companyId"] = this.companyId;
+        data["sorting"] = this.sorting;
+        return data;
+    }
+}
+
+export interface IQueryBillDataIn {
+    pageInfo: PageInfo;
+    search?: string | undefined;
+    companyId?: string | undefined;
+    sorting: SortingType;
 }
 
 export class QueryContractDataIn implements IQueryContractDataIn {

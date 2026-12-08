@@ -1,0 +1,157 @@
+// Smaller than the global .btn-primary, to match the compact table and toolbar
+.page-head .btn-primary {
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+.search-bar {
+  flex: 0 1 300px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 6px 10px;
+  color: var(--ink-faint);
+}
+
+.search-bar:focus-within {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.search-bar input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13.5px;
+}
+
+// The table scrolls instead of the page. 250px is roughly the page header, toolbar
+// and main padding (this page has no statistics), so the card never grows past the screen.
+.table-card {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 250px);
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+
+.bill-code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bill-code a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.bill-code a:hover { color: var(--accent); }
+
+.tx-stepper {
+  display: flex;
+  min-width: 360px;
+}
+
+.step {
+  flex: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.step::before {
+  content: "";
+  position: absolute;
+  top: 9px;
+  left: calc(-50% + 14px);
+  width: calc(100% - 28px);
+  height: 2px;
+  background: var(--line-strong);
+  z-index: 0;
+}
+
+.step:first-child::before { display: none; }
+.step.line-done::before { background: var(--status-verified); }
+
+.step-label {
+  font-size: 10px;
+  color: var(--ink-faint);
+  text-align: center;
+  line-height: 1.2;
+  max-width: 76px;
+}
+
+.tx-flag {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.tx-flag.missing { background: var(--status-missing-soft); color: var(--status-missing); }
+.tx-flag.pending { background: var(--status-pending-soft); color: var(--status-pending); }
+.tx-flag.done { background: var(--status-verified-soft); color: var(--status-verified); }
+
+.table-pager button:disabled { opacity: 0.4; }
+
+.cell-nowrap { white-space: nowrap; }
+.cell-muted { color: var(--ink-faint); }
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 16px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.field input,
+.field select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 30px 8px 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 400;
+}
+
+.field select { padding-right: 10px; }
+.field input.plain { padding-right: 10px; }
+.field input:focus,
+.field select:focus { outline: none; border-color: var(--accent); }
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.modal {
+  width: 100%;
+  max-width: 520px;
+  padding: 22px 24px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  animation: modal-in 0.15s ease;
+}

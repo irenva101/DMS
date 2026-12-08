@@ -82,6 +82,53 @@ nav.modules {
 
 .nav-item svg { flex: none; opacity: 0.85; }
 
+// Modules that aren't built yet are buttons that only show a "dolazi uskoro" toast
+button.nav-item {
+  width: 100%;
+  border: none;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.toast {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 340px;
+  padding: 11px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  color: var(--ink-soft);
+  font-size: 13px;
+  animation: toast-in 0.18s ease;
+}
+
+.toast svg { flex: none; margin-top: 1px; color: var(--accent); }
+
+.toast-title {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.toast-text {
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-8px); }
+}
+
 .nav-item:hover {
   background: var(--surface-sunken);
   color: var(--ink);

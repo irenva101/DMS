@@ -3,10 +3,6 @@ import { CanDeactivateFn, Routes } from '@angular/router';
 // Asks before leaving a new business transaction, distribution case, bank payment or bill that has no file yet, so it isn't saved
 const leaveDraft: CanDeactivateFn<{ canLeave(): boolean | Promise<boolean> }> = (component) => component.canLeave();
 
-function loadPlaceholder() {
-  return import('./shared/module-placeholder/module-placeholder').then((m) => m.ModulePlaceholder);
-}
-
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'business-transactions' },
   {
@@ -32,8 +28,6 @@ export const routes: Routes = [
         (m) => m.BusinessTransactionDetail
       )
   },
-  { path: 'import', loadComponent: loadPlaceholder, data: { name: 'Uvoz' } },
-  { path: 'export', loadComponent: loadPlaceholder, data: { name: 'Izvoz' } },
   {
     path: 'contracts',
     loadComponent: () => import('./contracts/contract-list/contract-list').then((m) => m.ContractList)
@@ -84,7 +78,6 @@ export const routes: Routes = [
     path: 'forms',
     loadComponent: () => import('./forms/form-list/form-list').then((m) => m.FormList)
   },
-  { path: 'warehouse', loadComponent: loadPlaceholder, data: { name: 'Skladište' } },
   {
     path: 'distribucija-foseko',
     loadComponent: () =>
@@ -106,6 +99,5 @@ export const routes: Routes = [
         (m) => m.BusinessTransactionDetail
       ),
     data: { kind: 'distribution' }
-  },
-  { path: 'archive', loadComponent: loadPlaceholder, data: { name: 'Arhiva' } }
+  }
 ];

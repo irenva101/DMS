@@ -28,6 +28,8 @@ builder.Services.AddSharedDatabase(appConfig.ConnectionStrings.SharedDb.Replace(
 // Add services.
 builder.Services.AddDmsServices(appConfig); //project services
 builder.Services.AddTenantServices(); //tenant project services
+builder.Services.SetAuthentication(appConfig);
+builder.Services.AddHttpContextAccessor(); // services read the signed-in user for the audit log
 
 
 // Add services to the container.
@@ -92,6 +94,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();

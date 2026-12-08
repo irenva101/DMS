@@ -61,5 +61,9 @@ namespace DLMS.Tenants.Repositories.Models
 
         [Column("is_admin")]
         public bool isAdmin { get; set; } = false;
+
+        // ASP.NET Core Identity PasswordHasher format; empty until a password is set
+        [Column("password_hash")]
+        public string? PasswordHash { get; set; }
     }
 }

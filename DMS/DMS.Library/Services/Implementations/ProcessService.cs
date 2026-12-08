@@ -16,11 +16,12 @@ namespace DMS.Library.Services.Implementations
     public class ProcessService(
         IUnitOfWork _unitOfWork,
         IFileStorage _fileStorage,
-        ILogger<ProcessService> _logger
+        ILogger<ProcessService> _logger,
+        IHttpContextAccessor _httpContextAccessor
         ) : IProcessService
     {
-        // TODO: the signed-in user once login exists
-        private static readonly Guid UserId = Guid.Empty;
+        // The signed-in user, from the "id" claim of the token; every endpoint that writes the audit log requires login
+        private Guid UserId => Guid.Parse(_httpContextAccessor.HttpContext!.User.FindFirst("id")!.Value);
 
         public async Task<Result<PaginationDataOut<ProcessDataOut>, ResponseError>> Query(string codePrefix, QueryProcessDataIn dataIn)
         {

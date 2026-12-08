@@ -6,14 +6,11 @@ using DMS.Library.Services.Models.Process.DataOut;
 using DMS.Shared.Commons;
 using DMS.Shared.Constants;
 using FluentValidation;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DMS.API.Controllers
 {
     // Distribucija Foseko; domestic and foreign customers use separate templates (DIST-D, DIST-I)
-    // TODO: remove once login exists
-    [AllowAnonymous]
     public class DistributionController(IProcessService _processService) : BaseController
     {
         /// <summary>

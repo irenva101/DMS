@@ -1,4 +1,5 @@
-﻿using CSharpFunctionalExtensions;
+﻿using Microsoft.AspNetCore.Identity;
+using CSharpFunctionalExtensions;
 using DLMS.Tenants.Repositories.Models;
 using DLMS.Tenants.Repositories.UOWs;
 using DLMS.Tenants.Services.Interfaces;
@@ -324,6 +325,47 @@ namespace DLMS.Tenants.Services.Implementation
                     return userFromDb.Error;
 
                 return new UserDataOut(userFromDb.Value);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, ExceptionLogMessage, ex.Message);
+                return DefaultErrorResponses.ExceptionError;
+            }
+        }
+
+        // Same answer for an unknown email and a wrong password, so emails can't be probed
+        public async Task<Result<UserDataOut, ResponseError>> Login(string email, string password)
+        {
+            try
+            {
+                var invalidCredentials = new ResponseError(ResponseErrorCode.Unauthorized, "Wrong email or password.");
+
+                var userFromDb = await _uow.GetUserRepository().GetByEmailAllUtilities(email.Trim());
+                if (userFromDb.IsFailure)
+                    return userFromDb.Error.ErrorCode == ResponseErrorCode.Database_NotFound ? invalidCredentials : userFromDb.Error;
+
+                var user = userFromDb.Value;
+                if (user.PasswordHash == null)
+                    return invalidCredentials;
+
+                var verification = new PasswordHasher<UserEntity>().VerifyHashedPassword(user, user.PasswordHash, password);
+                if (verification == PasswordVerificationResult.Failed)
+                    return invalidCredentials;
+
+                // Same checks as HeadEnd's login
+                if (user.Status != UserStatus.Active)
+                    return new ResponseError(ResponseErrorCode.BadRequest, "Your account is inactive.");
+                if (!user.isAdmin && user.Role?.Status != UserStatus.Active)
+                    return new ResponseError(ResponseErrorCode.BadRequest, "The role assigned to your account is inactive.");
+                if (!user.isAdmin && user.Utility?.Status != UtilityStatus.Active)
+                    return new ResponseError(ResponseErrorCode.BadRequest, "The utility linked to your account is inactive.");
+
+                user.LastUpdateTime = DateTime.UtcNow;
+                var completed = await _uow.CompleteAsync();
+                if (completed.IsFailure)
+                    return completed.Error;
+
+                return new UserDataOut(user);
             }
             catch (Exception ex)
             {

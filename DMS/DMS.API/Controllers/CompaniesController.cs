@@ -1,13 +1,10 @@
 using DMS.API.Controllers.Base;
 using DMS.Library.Services.Interfaces;
 using DMS.Shared.Commons;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DMS.API.Controllers
 {
-    // TODO: remove once login exists
-    [AllowAnonymous]
     public class CompaniesController(ICompanyService _companyService) : BaseController
     {
         /// <summary>

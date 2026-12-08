@@ -3,13 +3,10 @@ using DMS.Library.Constants;
 using DMS.Library.Services.Interfaces;
 using DMS.Library.Services.Models.FormTemplate.DataIn;
 using DMS.Library.Services.Models.FormTemplate.DataOut;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DMS.API.Controllers
 {
-    // TODO: remove once login exists
-    [AllowAnonymous]
     public class FormsController(IFormTemplateService _formTemplateService) : BaseController
     {
         /// <summary>

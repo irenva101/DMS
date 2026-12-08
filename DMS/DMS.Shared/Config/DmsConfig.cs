@@ -16,6 +16,9 @@ namespace DMS.Shared.Config
         public Otlp? Otlp { get; set; }
         [ValidateObject()]
         public FileStorage FileStorage { get; set; }
+        [ValidateObject()]
+        public Jwt Jwt { get; set; }
+        public DefaultAdmin? DefaultAdmin { get; set; }
         [Required(ErrorMessage = "GITHUB_SHA is required.")]
         public string GITHUB_SHA { get; set; }
         [Required(ErrorMessage = "LongMigration is required.")]

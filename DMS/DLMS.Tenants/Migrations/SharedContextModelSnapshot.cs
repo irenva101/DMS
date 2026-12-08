@@ -176,6 +176,10 @@ namespace DLMS.Tenants.Migrations
                         .HasColumnType("character varying(50)")
                         .HasColumnName("middle_name");
 
+                    b.Property<string>("PasswordHash")
+                        .HasColumnType("text")
+                        .HasColumnName("password_hash");
+
                     b.Property<string>("PhoneNumber")
                         .HasColumnType("text")
                         .HasColumnName("phone_number");

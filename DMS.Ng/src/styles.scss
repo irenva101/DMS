@@ -65,7 +65,13 @@ html, body {
 }
 
 body {
-  background: var(--paper);
+  background-color: var(--paper);
+  // Faint squared-paper grid, the same motif as the login page; cards and tables sit on plain surface above it
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--ink) 2%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--ink) 2%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-attachment: fixed;
   color: var(--ink);
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;

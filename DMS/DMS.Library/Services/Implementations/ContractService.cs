@@ -7,6 +7,7 @@ using DMS.Library.Services.Models.Contract.DataIn;
 using DMS.Library.Services.Models.Contract.DataOut;
 using DMS.Shared.Commons;
 using DMS.Shared.Constants;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
 namespace DMS.Library.Services.Implementations
@@ -14,13 +15,14 @@ namespace DMS.Library.Services.Implementations
     public class ContractService(
         IUnitOfWork _unitOfWork,
         IFileStorage _fileStorage,
-        ILogger<ContractService> _logger
+        ILogger<ContractService> _logger,
+        IHttpContextAccessor _httpContextAccessor
         ) : IContractService
     {
         private const string CodePrefix = "CTR";
 
-        // TODO: the signed-in user once login exists
-        private static readonly Guid UserId = Guid.Empty;
+        // The signed-in user, from the "id" claim of the token; every endpoint that writes the audit log requires login
+        private Guid UserId => Guid.Parse(_httpContextAccessor.HttpContext!.User.FindFirst("id")!.Value);
 
         public async Task<Result<PaginationDataOut<ContractDataOut>, ResponseError>> Query(QueryContractDataIn dataIn)
         {

@@ -5,13 +5,10 @@ using DMS.Library.Services.Models.Contract.DataIn;
 using DMS.Library.Services.Models.Contract.DataOut;
 using DMS.Shared.Commons;
 using FluentValidation;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DMS.API.Controllers
 {
-    // TODO: remove once login exists
-    [AllowAnonymous]
     public class ContractsController(IContractService _contractService) : BaseController
     {
         /// <summary>

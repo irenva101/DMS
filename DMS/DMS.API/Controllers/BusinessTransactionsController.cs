@@ -5,13 +5,10 @@ using DMS.Library.Services.Models.Process.DataIn;
 using DMS.Library.Services.Models.Process.DataOut;
 using DMS.Shared.Commons;
 using FluentValidation;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DMS.API.Controllers
 {
-    // TODO: remove once login exists
-    [AllowAnonymous]
     public class BusinessTransactionsController(IProcessService _processService) : BaseController
     {
         /// <summary>

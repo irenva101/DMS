@@ -4,14 +4,11 @@ using DMS.Library.Services.Interfaces;
 using DMS.Library.Services.Models.Process.DataIn;
 using DMS.Library.Services.Models.Process.DataOut;
 using FluentValidation;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DMS.API.Controllers
 {
     // Actions on a single process and its steps, the same for every module
-    // TODO: remove once login exists
-    [AllowAnonymous]
     public class ProcessesController(IProcessService _processService) : BaseController
     {
         /// <summary>

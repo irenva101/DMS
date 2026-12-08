@@ -1,11 +1,13 @@
 using DLMS.Tenants.Data;
 using DLMS.Tenants.Repositories.Models;
+using DMS.Shared.Config;
 using DMS.Shared.Constants;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace DLMS.Tenants.Constants
 {
-    public class TenantSeeder(SharedContext _tenantContext)
+    public class TenantSeeder(SharedContext _tenantContext, DmsConfig _config)
     {
         private const string DefaultUtilityAcronym = "DEFAULT";
         private const string DefaultUserEmail = "admin@dms.local";
@@ -52,6 +54,14 @@ namespace DLMS.Tenants.Constants
                     isAdmin = true
                 };
                 _tenantContext.Users.Add(user);
+                await _tenantContext.SaveChangesAsync();
+            }
+
+            // Only the first time; a password changed later is kept
+            var initialPassword = _config.DefaultAdmin?.Password;
+            if (user.PasswordHash == null && !string.IsNullOrWhiteSpace(initialPassword))
+            {
+                user.PasswordHash = new PasswordHasher<UserEntity>().HashPassword(user, initialPassword);
                 await _tenantContext.SaveChangesAsync();
             }
         }

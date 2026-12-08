@@ -1,12 +1,9 @@
 using DMS.API.Controllers.Base;
 using DMS.Library.Services.Interfaces;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DMS.API.Controllers
 {
-    // TODO: remove once login exists
-    [AllowAnonymous]
     public class DocumentsController(IDocumentService _documentService) : BaseController
     {
         /// <summary>

@@ -13,6 +13,7 @@ namespace DLMS.Tenants.Services.Interfaces
         Task<Result<string, ResponseError>> Delete(Guid id);
         Task<Result<string, ResponseError>> ChangeStatus(Guid id, UserStatus status);
         Task<Result<UserDataOut, ResponseError>> GetByEmail(string email);
+        Task<Result<UserDataOut, ResponseError>> Login(string email, string password);
         Task<Result<UserDataOut, ResponseError>> GetByGuid(Guid dmsId);
         Task<Result<List<UserDataOut>, ResponseError>> GetByGuids(List<Guid> dmsIds);
         Task<Result<ValidationStatus<UserXls>, ResponseError>> BulkImportAsync(

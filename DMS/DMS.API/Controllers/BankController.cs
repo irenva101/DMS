@@ -6,14 +6,11 @@ using DMS.Library.Services.Models.Process.DataOut;
 using DMS.Shared.Commons;
 using DMS.Shared.Constants;
 using FluentValidation;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DMS.API.Controllers
 {
     // Banka; domestic and foreign payments use separate templates (BNK, BNK-I)
-    // TODO: remove once login exists
-    [AllowAnonymous]
     public class BankController(IProcessService _processService) : BaseController
     {
         /// <summary>
